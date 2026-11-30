@@ -1,12 +1,3 @@
-# diagnose_seam_channels.R —— 第二轮接缝诊断：逐通道消融 + 起点输入相对训练分布的位置（纯 R 前向）
-# 背景：v2 第一次重训（删 c1、年度通道补到 2010）后跳幅 1.064 -> 1.038，仍未过 A1/A2。
-# 训练分布的参照 = 训练样本实际见过的输入：各州、输入月 <= 2025-01（最后一个训练起点）。
-# 消融（起点 2026-07，分母为 2026-07 观测值；只改输入窗，不改权重）：
-#   typical：每行换成该州训练期同一日历月的中位数（年度通道不分月，用该州训练期中位数）
-#   clip   ：截到该州训练期的 [min, max]
-#   zero   ：置 0（zscore 通道的训练均值；minmax 通道的区间中点）
-#   *_last12：只替换最近 12 个月（2025-08..2026-07），检验 2025-26 的高同比是否是驱动项
-# 运行：Rscript model_traning/diagnose_seam_channels.R [输出目录]（需先安装本包）
 
 suppressMessages(library(lifewatt))
 ns <- asNamespace("lifewatt")
@@ -31,14 +22,12 @@ fwd1 <- function(ws) {
   vapply(seq_along(S), function(i) ns$.lstm_denorm(yn[i, ], S[i], O)[1], numeric(1))
 }
 
-## 每个月的通道值（取以该月为起点的输入窗最后一行），2012-12..2026-07
 ser_m <- M[match("2012-12", M):jo]
 ser <- array(NA_real_, c(length(S), length(ser_m), length(cn)), dimnames = list(S, ser_m, cn))
 for (o in ser_m) for (s in S) ser[s, o, ] <- ns$.lstm_feature_window(s, o)[fit$seq_len, ]
 tr <- ser_m <= "2025-01"
 mon_of <- as.integer(substr(ser_m, 6, 7))
 
-## 起点（2026-07）相对训练分布的位置
 win <- lapply(S, function(s) ns$.lstm_feature_window(s, O)); names(win) <- S
 pos <- t(sapply(cn, function(k) {
   pool <- as.vector(ser[, tr, k])
@@ -52,11 +41,10 @@ pos <- t(sapply(cn, function(k) {
     train_pooled_q01 = unname(quantile(pool, 0.01)), train_pooled_q99 = unname(quantile(pool, 0.99)))
 }))
 
-## 消融
 hist_max <- apply(sapply(2015:2025, function(y) ph[, sprintf("%d-08", y)] / ph[, sprintf("%d-07", y)]), 1, max)
 wm <- M[(jo - fit$seq_len + 1):jo]; wmon <- as.integer(substr(wm, 6, 7))
 last12 <- wm >= "2025-08"
-typ <- function(s, k) {  # 该州训练期同月中位数（年度通道不分月）
+typ <- function(s, k) {
   x <- ser[s, tr, k]
   if (grepl("^ann", k)) return(rep(median(x), length(wm)))
   vapply(wmon, function(m) median(x[mon_of[tr] == m]), numeric(1))
@@ -75,7 +63,7 @@ mk <- function(chs, mode, rows = rep(TRUE, length(wm))) { force(chs); force(mode
 abl <- list(baseline = function(w, s) w)
 for (g in list(price_mm = "price_mm", lrel12_z = "lrel12_z", mom_z = "mom_z", rel12_z = "rel12_z",
                ann_mm = "ann_mm", ann_rel_z = "ann_rel_z", season = c("sin12", "cos12"))) {
-  if (!all(g %in% cn)) next  # 不同拟合的通道集不同（v2：price_mm / ann_mm；v3：lrel12_z / ann_rel_z）
+  if (!all(g %in% cn)) next
   nm <- paste(g, collapse = "+")
   if (!identical(g, c("sin12", "cos12"))) {
     abl[[paste0(nm, ":clip")]] <- mk(g, "clip")
@@ -104,7 +92,6 @@ ablation <- t(sapply(abl, function(f) {
   c(seam_median = median(r), over_hist_max = mean(r > hist_max))
 }))
 
-## ann_mm 越界的来源：2024 年值（2025-10 进入）相对各州训练期年度值范围
 a <- utils::read.csv(system.file("extdata", "eia861_state_annual.csv.gz", package = "lifewatt"))
 ann_src <- data.frame(state = S,
   train_max_value = sapply(S, function(s) max(a$price[a$state == s & a$year <= 2023])),
@@ -113,7 +100,6 @@ ann_src$above <- ann_src$value_2024 > ann_src$train_max_value
 ann_k <- intersect(c("ann_mm", "ann_rel_z"), cn)[1]
 ann_src$ann_channel_at_origin <- ser[, O, ann_k]
 
-## 回测：每个起点 h=1 预测/末值 vs 真实（中位数），按年汇总
 bt <- utils::read.csv(file.path(out_dir, "seam_backtest_all_origins.csv"), stringsAsFactors = FALSE)
 bt$year <- substr(bt$origin, 1, 4); bt$month <- as.integer(substr(bt$origin, 6, 7))
 by_year <- do.call(rbind, lapply(split(bt, bt$year), function(d) data.frame(

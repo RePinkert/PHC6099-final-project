@@ -1,22 +1,3 @@
-# conf_serving_eval.R —— 服务 regime 折上的统一评估：口径变体 / 早停准则 / 种子 / 第二个折 / 模型集合
-#
-# 评估对象（全部是研究侧候选，不进随包）：
-#   filed_mse / filed_wis        基线（协变量=申报州年价，早停=patience60）
-#   seed1/seed2/seed3/seedw1     同折换随机种子（量"种子噪声"）
-#   annpanel                     协变量改为月度面 12 月均价（口径同源，发布时点不变）
-#   annwbrev                     协变量改为月度面 100*sum(rev)/sum(sal)（与目标完全同定义）
-#   min30mse / min30wis          早停加"不得早于 epoch 30 选权重"的下限
-#   fold2027                     第二个服务 regime 折（评估年 2027，真值到 2026-08）
-#   ensemble                     上面 6 个成员的稳健集合（区间参数在集合残差上标定）
-#
-# 输出：
-#   model_traning/conf_serving_ledger.csv    逐 (fit, method, h)
-#   model_traning/conf_serving_state.csv     逐 (fit, method, h, state_group)
-#   model_traning/conf_serving_distance.csv  逐 (fit, method, gap)
-#   model_traning/conf_serving_seedband.csv  种子带的覆盖（逐 h 的 min/中位/max）
-#   model_traning/conf_ensemble.csv          集合 vs 单模型
-#
-# 用法：Rscript model_traning/conf_serving_eval.R
 
 source("R/conf-protocol.R")
 source("R/conf-harness.R")
@@ -27,11 +8,10 @@ METHODS <- c("shipped", "conformal_asym", "conformal_sym", "scaled_conformal",
              "bias_conformal", "bias_scaled_conformal", "shrunk_state")
 NOMINAL <- CONF_NOMINAL
 H <- 5L
-BIG_GAP <- c("MA", "TX", "DC", "ME", "NY")   # 申报年价 vs 月度面口径差最大的州
+BIG_GAP <- c("MA", "TX", "DC", "ME", "NY")
 
 P <- conf_load_panel(ROOT); ann <- conf_ann_rel(P, ROOT); months <- colnames(P)
 
-## 研究侧真值表把面板延伸一个月（2026-08），这样 y=2027 折也能评到 2026-08
 ext_fp <- "model_traning/candidates/truth_eia861m_monthly.csv"
 if (file.exists(ext_fp)) {
   ext <- utils::read.csv(ext_fp, stringsAsFactors = FALSE)
@@ -62,9 +42,6 @@ FIT_REG <- list(
   list(tag = "fold2027", file = "model_traning/candidates/conf_fit_serving_y2027_mse_fold2027.rds", ens = FALSE)
 )
 
-## ---- 通用：一个 (cal, ev) 对在某组构造上的评分 ----
-## cal_rows / ev_rows 是"并集 origin"回放出来的行；目标窗与尺度都在这里统一切/归一，
-## 保证 CAL 与 EVAL 用同一把尺（与 conf_iterate.R 同口径）。
 score_block <- function(tag, cal_rows, ev_rows, f, j_last, cal_last_eff, eval_last_eff) {
   d <- conf_add_scale(rbind(cal_rows, ev_rows), P)
   cal <- d[d$target >= f$cal_first & d$target <= cal_last_eff, ]
@@ -120,7 +97,6 @@ score_block <- function(tag, cal_rows, ev_rows, f, j_last, cal_last_eff, eval_la
         stringsAsFactors = FALSE)
     }
   }
-  ## 逐行区间（shipped 口径）→ 联合覆盖用
   pars_s <- conf_fit_iv(cal, "shipped", NOMINAL)
   e2s <- conf_apply_iv(pars_s, ev)
   rows_shipped <- e2s[, c("state", "origin", "h", "target", "true", "pred", "lo", "hi", "ok")]
@@ -129,7 +105,6 @@ score_block <- function(tag, cal_rows, ev_rows, f, j_last, cal_last_eff, eval_la
        rows = rows_shipped)
 }
 
-## ---- 稳健集合：逐行取可用成员的均值（每个成员过稳定性闸门）----
 ens_mean <- function(dfs) {
   key <- function(d) paste(d$state, d$origin, d$h, sep = "|")
   k0 <- key(dfs[[1]])
@@ -172,7 +147,6 @@ for (fr in FIT_REG) {
   ev_list[[fr$tag]] <- ev_rows
 }
 
-## ---- 集合作为第 12 个"fit"：区间参数在集合的 CAL 残差上标定 ----
 ens_idx <- vapply(FIT_REG, function(x) isTRUE(x$ens), logical(1))
 ens_tags <- vapply(FIT_REG[ens_idx], function(x) x$tag, character(1))
 ens_tags <- ens_tags[vapply(ens_tags, function(tg) !is.null(pred_list[[tg]]), logical(1))]
@@ -189,7 +163,6 @@ if (length(ens_tags) >= 2L) {
   led_all[["ensemble"]] <- res$ledger; stt_all[["ensemble"]] <- res$state; dst_all[["ensemble"]] <- res$dist
   utils::write.csv(ens_ev, "model_traning/candidates/conf_ensemble_rows.csv", row.names = FALSE)
 
-  ## ---- 联合覆盖：一次调用（同一 state+origin）里 5 个 horizon 同时落界内 ----
   rs <- res$rows
   rs$cov <- rs$true >= rs$lo & rs$hi
   jc <- aggregate(cov ~ state + origin, rs, function(v) all(v))
@@ -206,7 +179,6 @@ utils::write.csv(L, "model_traning/conf_serving_ledger.csv", row.names = FALSE)
 utils::write.csv(S, "model_traning/conf_serving_state.csv", row.names = FALSE)
 utils::write.csv(D, "model_traning/conf_serving_distance.csv", row.names = FALSE)
 
-## ---- 种子带：逐 h 的覆盖在几个种子上的分布 ----
 seed_tags <- c("filed_mse", "seed1", "seed2", "seed3", "filed_wis", "seedw1")
 band <- do.call(rbind, lapply(seed_tags, function(tg) {
   s <- L[L$fit == tg & L$method == "shipped", ]

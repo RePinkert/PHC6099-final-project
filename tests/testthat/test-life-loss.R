@@ -1,4 +1,3 @@
-# test-life-loss.R —— expected_life_loss() 的证据/扣留契约（W0 起收州）
 
 test_that("observed regime, no bill: pure price + withheld loss columns", {
   r <- expected_life_loss(anchor_state_fl, "2026-07")
@@ -12,7 +11,7 @@ test_that("observed regime, no bill: pure price + withheld loss columns", {
   expect_equal(r$e0_anchor_year, 2024L)
   expect_equal(r$e0_anchor, 79.0)
   expect_true(grepl("NVSR 75/5", r$e0_source))
-  expect_false("zip" %in% names(r))   # W0：行内不再有 ZIP
+  expect_false("zip" %in% names(r))
 })
 
 test_that("predicted regime, bill only: descriptive implied usage, no posterior", {
@@ -40,9 +39,9 @@ test_that("observed regime, bill+usage: local measurement alongside measured sta
   r <- expected_life_loss(anchor_state_fl, "2026-07", bill = 150, usage = 1000)
   expect_equal(r$evidence_regime, "measured_local")
   expect_equal(r$price_meas, 150 * 100 / 1000)
-  expect_true(is.na(r$price_posterior))  # nothing to blend with: no posterior is claimed
+  expect_true(is.na(r$price_posterior))
   expect_true(is.na(r$price_posterior_sd))
-  expect_true(is.na(r$price_sd))  # observed has no prior sd
+  expect_true(is.na(r$price_sd))
 })
 
 test_that("delta_le supplied: loss columns computed against the anchor", {
@@ -52,7 +51,7 @@ test_that("delta_le supplied: loss columns computed against the anchor", {
   expect_true(grepl("caller-declared sensitivity parameter", r$sensitivity_assumption))
   expect_match(r$sensitivity_assumption, "BMJ Public Health 2023;1:e000097", fixed = TRUE)
   expect_match(r$sensitivity_assumption, "NBER WP 25681", fixed = TRUE)
-  expect_true(is.na(r$price_posterior))  # no bill, posterior untouched
+  expect_true(is.na(r$price_posterior))
 })
 
 test_that("anchor routing (D2 2023/2024, fallback declared for pre-2023 years)", {

@@ -1,4 +1,3 @@
-# Package-side extdata readers (program.md 阶段 C: 包函数一律走 inst/extdata，禁止读 data-raw/)
 
 .monthly_cache <- function() {
   path <- system.file("extdata", "b1_monthly_cache.csv", package = "lifewatt")

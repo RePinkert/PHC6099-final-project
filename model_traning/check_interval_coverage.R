@@ -1,12 +1,3 @@
-# check_interval_coverage.R —— 区间覆盖复核（纯 R，无需 torch，约 30 秒）
-# 用包内冻结权重 + 随包数据重放 walk-forward 验证三元组（origin 2025-06..2026-02，h=1..5），
-#   ① 先对账：重算的校准窗分位数须与 price_lstm_fit.rds$intervals 一致（float32 界内）；
-#   ② 再报覆盖：
-#      - calib_in_sample：同一批残差定分位、同一批量覆盖（按构造≈名义值，不是证据）；
-#      - early_stop_window：早停选模型的窗口，不独立；
-#      - leave-one-month-out：校准窗内每次留出一个目标月，用其余月份定分位、在留出月量覆盖，
-#        这是唯一不复用同一批残差的检验（样本小：h=1 只有 2 个目标月）。
-# 运行：Rscript model_traning/check_interval_coverage.R（需先安装本包）
 
 suppressMessages(library(lifewatt))
 ns <- asNamespace("lifewatt")

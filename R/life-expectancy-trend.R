@@ -1,4 +1,3 @@
-# life_expectancy_trend() —— exp#43 季度合成趋势（yoy|qoq；源为季度频，mom 诚实拒绝；W0 起收州）。
 #' Change in synthetic life expectancy over time
 #'
 #' Quarter-over-period change in the [life_expectancy()] synthetic estimate:

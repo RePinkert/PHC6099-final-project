@@ -1,13 +1,3 @@
-# train_price_lstm.R —— Phase 0：电价 LSTM（替换 triplet 的预测 regime）
-# 架构仿 RePinkert/A-demo-of-stock-model-use-case r/stock_prediction.Rmd：
-#   自写 LSTMCell(candidate=relu, hidden=128->64)、minmax 仅训练集 fit、逐 epoch 训练；
-# 显式偏离（model card 声明）：
-#   1) 早停不用 test MSE（参照 demo 的泄漏不照搬），用 walk-forward 验证窗
-#      （目标月 2025-07..2026-01）；
-#   2) 区间校准用独立留出（目标月 2026-02..2026-07）的相对残差视界分位数
-#      （修正 triplet 的 obs_max 选择偏差 / 跨州池化无尺度标准化）；
-#   3) seq_len=36（月频年周期），多视界直接输出 h=1..5（2026-08..12 缺口）。
-# 产物：inst/extdata/price_lstm_fit.rds（纯数值权重，无 torch 对象）+ 黄金值。
 
 source("model_traning/prepare.R")
 suppressMessages(library(torch))
@@ -22,9 +12,9 @@ LR <- 1e-3
 BATCH <- 256L
 MAX_EPOCHS <- 200L
 PATIENCE <- 15L
-TRAIN_LAST <- "2025-06"   # 目标月上限（训练窗）
-ES_LAST <- "2026-01"      # 早停验证目标月上限
-CALIB_FIRST <- "2026-02"  # 区间校准目标月起点
+TRAIN_LAST <- "2025-06"
+ES_LAST <- "2026-01"
+CALIB_FIRST <- "2026-02"
 
 cat("== data ==\n")
 P <- load_price_wide(".")
@@ -36,16 +26,14 @@ NCH <- dim(arr)[3]
 cat("price panel:", dim(P), " features:", dim(arr), "\n")
 
 im <- function(m) match(m, MONTHS)
-j_train_last <- im(TRAIN_LAST)          # 目标月索引上限
+j_train_last <- im(TRAIN_LAST)
 j_val_first <- im("2025-07")
 j_es_last <- im(ES_LAST)
 j_calib_first <- im(CALIB_FIRST)
 j_end <- N_MONTHS
 
-## 样本：origin j0 -> 输入 arr[, (j0-SEQ+1):j0, ]，目标 P[, j0+1:H]
 origins_train <- seq(SEQ, j_train_last - H)
-origins_val <- seq(j_val_first - 1, j_end - H)   # 2025-06 .. 2026-02，目标 2025-07..2026-07
-## 目标 = 标准化的 log(P_{t+h}/P_t)；均值/标准差只用训练样本
+origins_val <- seq(j_val_first - 1, j_end - H)
 tt <- fit_target_transform(P, origins_train, H)
 
 build_xy <- function(j0s) {
@@ -126,7 +114,6 @@ eval_es <- function() {
     pred <- model(Xva)
     Yv <- torch_tensor(va$Y)
     err <- (pred - Yv)$pow(2)$mean()$item()
-    ## 视界三元组级（目标月 <= 早停上限）归一空间 MSE
     ptr <- as_array(pred)
   })
   tgt <- sweep(matrix(rep(va$j0, H), ncol = H), 2, 1:H, "+")
@@ -161,7 +148,6 @@ for (epoch in 1:MAX_EPOCHS) {
 model$load_state_dict(best_state)
 model$eval()
 
-## ---- walk-forward 视界三元组（验证 2025-07..2026-07）----
 pv <- eval_es()$pred_norm
 tgt_idx <- sweep(matrix(rep(va$j0, H), ncol = H), 2, 1:H, "+")
 trip <- data.frame(
@@ -177,19 +163,13 @@ p0 <- P[cbind(match(trip$state, STATES), trip$j0)]
 trip$pred <- target_denorm(trip$pred_norm, p0, list(mu = tt$mu[trip$h], sd = tt$sd[trip$h]))
 trip$pred_raw <- trip$pred
 trip$true <- P[cbind(match(trip$state, STATES), trip$target)]
-## 基线：季节朴素（t+h-12）与末值（t）——须在子集切分前算好
 mm_raw <- P
 trip$seas <- mapply(function(s, j0, h) {
   mm_raw[s, if (j0 + h - 12 >= 1) j0 + h - 12 else j0]
 }, match(trip$state, STATES), trip$j0, trip$h)
 trip$last <- mapply(function(s, j0) mm_raw[s, j0], match(trip$state, STATES), trip$j0)
-## 漂移基线（只报告，不参与验收）：末值 x exp(训练期 h 步平均 log 变化)。目标是 log 比时，
-## 一个几乎没学到东西的网络也会输出接近它的值，所以 LSTM 要和它比才看得出学到了什么。
 trip$drift <- trip$last * exp(tt$mu[trip$h])
 
-## 早停窗的视界偏差（相对残差中位数）只作诊断、不再校正点预测：
-## 它与校准窗的偏差方向相反（h=1: -2.2% vs +0.9%），校正后校准窗 MSE 2.224 -> 2.274，
-## 接缝和"超过本州历史最大值"的比例也没有改善；这一决定参考过校准窗结果，见 NEWS。
 es_keep <- trip$target <= j_es_last
 es_bias_diagnostic <- vapply(1:H, function(h) {
   d <- trip[es_keep & trip$h == h, ]
@@ -219,7 +199,6 @@ diag <- data.frame(
 )
 cat("== baselines ==\n"); print(diag)
 
-## ---- 区间：校准窗相对残差视界分位数（相对预测值，跨州可比）----
 qfun <- function(x, pr) unname(stats::quantile(x, pr, na.rm = TRUE))
 iv <- do.call(rbind, lapply(1:H, function(h) {
   r <- cal_trips$rel[cal_trips$h == h]
@@ -242,7 +221,6 @@ cov_transfer <- sapply(1:H, function(h) {
 cat("== coverage (calib in-sample / transfer to early window) ==\n")
 print(rbind(calib = cov_cal, transfer = cov_transfer))
 
-## ---- 2026-08..12 预测（origin 2026-07）----
 j0 <- N_MONTHS
 FC_MONTHS <- sprintf("%04d-%02d", 2026, 8:12)
 Xf <- array(NA_real_, c(51, SEQ, NCH))
@@ -260,7 +238,6 @@ fc <- do.call(rbind, lapply(1:51, function(s) {
 }))
 cat("== forecast 2026-08..12 (head) ==\n"); print(head(fc, 6))
 
-## ---- 导出 ----
 sd_ <- model$state_dict()
 getm <- function(nm) as_array(sd_[[nm]])
 imp <- attr(P, "imputed")

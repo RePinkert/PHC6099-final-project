@@ -1,4 +1,3 @@
-# test-user-facing-fixes.R —— 用户侧测试里发现的问题（2026-11-17）各钉一条，防止回退。
 
 test_that("quarter accepts the documented and the compact spelling, and nothing else", {
   a <- life_expectancy(anchor_state_fl, quarter = "2024Q4")
@@ -132,9 +131,9 @@ test_that("round 3: forecast bias is disclosed and silly inputs are caught", {
 
 test_that("the utility range ignores retailers with a handful of customers", {
   mi <- electricity_price("MI", year = 2023)
-  expect_lt(mi$price_max, 100)          # was 285 c/kWh from a 1-customer entity
+  expect_lt(mi$price_max, 100)
   nm <- electricity_price("NM", year = 2024)
-  expect_gt(nm$price_min, 5)            # was 2.69 c/kWh from a 3-customer entity
+  expect_gt(nm$price_min, 5)
   expect_lt(nm$n_utility_in_range, nm$n_utility)
   for (st in c("FL", "DC", "AK", "HI", "TX")) {
     r <- electricity_price(st, year = 2024)

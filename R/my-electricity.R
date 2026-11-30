@@ -1,5 +1,3 @@
-# my_electricity() —— UX 契约正门的能源侧兄弟包装（exp#35，2026-10-16 mock 签名）
-# 与 expected_life_loss() 共用 .price_at() 与 .bill_evidence()；只做能量核算，不碰 LE。
 
 #' Estimated electricity situation for a state at a month
 #'

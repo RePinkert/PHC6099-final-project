@@ -1,7 +1,3 @@
-# make_golden_fixture.R —— 生成纯 R 前向黄金值夹具（tests/testthat/fixtures/）
-# 黄金值取自 R/price-lstm.R 的纯 R 前向（float64），测试以 1e-10 钉死任何实现漂移；
-# torch 对账另见 check_parity.R（float32 界 1e-4）。
-# 运行：Rscript model_traning/make_golden_fixture.R（需 pkgload）
 
 pkgload::load_all(".", quiet = TRUE)
 st <- c("FL", "AK", "CA", "DC", "NY", "TX", "WY")

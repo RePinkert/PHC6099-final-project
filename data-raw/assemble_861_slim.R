@@ -1,7 +1,3 @@
-# data-raw/assemble_861_slim.R —— exp#36 一次性：EIA-861 2023/2024/2025 三年下载 → utility×年 RES slim
-# URL 依 candidate-list A1：2025 终值 https://www.eia.gov/electricity/data/eia861/zip/f8612025.zip；
-# 历年归档 https://www.eia.gov/electricity/data/eia861/archive/zip/f861<YYYY>.zip
-# 抽取口径见文件下段（先探查 zip 内表结构）。下载原 zip 留在 data-raw/eia861/（gitignore）。
 
 options(timeout = 900)
 dir.create("data-raw/eia861", recursive = TRUE, showWarnings = FALSE)
@@ -18,9 +14,6 @@ for (y in names(urls)) {
   cat(y, "|", basename(dest), file.info(dest)$size, "bytes\n")
 }
 
-## 抽取：Sales_Ult_Cust_<Y>.xlsx \@States，行1/2为表头栏 → 数据自行3。
-## 过滤 Service Type=Bundled & Part=A；price(cents/kWh)=100*Revenues(千$)/Sales(MWh)；
-## 去重键 (year, eiaid, state)，Data Type=O 优先于 I；res_sales<=0/NA 行剔除（无价可派）。
 library(openxlsx)
 XTRACT <- function(y) {
   d <- read.xlsx(file.path("data-raw/eia861", y, sprintf("Sales_Ult_Cust_%s.xlsx", y)), sheet = "States")

@@ -1,14 +1,3 @@
-# expected_life_loss() —— UX 契约正门（exp#34 MVP）
-# 2026-10-16 mock 意向：time 给出对应时点的预估电费（实测 B1 <= 2026-07 / LSTM 预测 > 2026-07），
-# bill 是贝叶斯证据，默认不填充。诚实契约（HANDOVER 隔离记录）：
-#   delta_le 在弹性来源核实之前只能以调用方显式敏感度参数存在（输出带 sensitivity_assumption 列）；
-#   EIA-112 (C1) 机制列 exp#39 已接线（State Total 口径 per-1k；覆盖 2024，窗口外 NA + 注记）。
-#   exp#40 弹性核实结论：无美国 ZIP 级"电价->ΔLE"直接弹性；sensitivity_assumption 附文献区间引注：
-#     Richardson E, McCartney G, Taulbut M, et al. BMJ Public Health 2023;1:e000097
-#       （苏格兰生活成本冲击情景建模：LE -0.7..-1.6y 全人群 / -1.0..-2.7y 最贫困五分位；
-#         口径=能源价格通胀冲击，非单位电价弹性）
-#     Chirakijja J, Jayachandran S, Ong P. NBER WP 25681 (2019), doi:10.3386/w25681
-#       （美国供暖价->冬季死亡方向一致证据，量级=年避 1.1 万冬季死亡；非 LE 换算）
 
 .nchs_anchor <- function() {
   path <- system.file("extdata", "nchs_life_tables.csv", package = "lifewatt")
@@ -19,7 +8,6 @@
                                        source = "character"))
 }
 
-## D2 锚路由：取 <= 目标年的最新全国 e0；目标年早于表首则退回表首行（调用方须见 fallback 注记）
 .anchor_for <- function(year) {
   a <- .nchs_anchor()
   hit <- a[a$sex == "total" & a$year <= year, ]
@@ -27,7 +15,6 @@
   hit[which.max(hit$year), ]
 }
 
-## bill 证据合成（exp#34 假设：bill+usage = 局部测量 -> 反方差合成后验；bill 单独 = 描述性证据）
 .bill_evidence <- function(price, price_sd, bill, usage, meas_sd = 1, spread_sd = NA_real_) {
   if (!is.numeric(price) || length(price) != 1L || !is.finite(price) || price <= 0) {
     stop("price must be a positive finite number (cents/kWh) before evidence can be combined.",
@@ -61,14 +48,11 @@
                 note = "bill alone: implied usage only, no posterior (declared contract)"))
   }
   p_meas <- bill * 100 / usage
-  # 合理性：美国住宅电价（EIA-861 utility 年价）几乎全在 1..100 cents/kWh；
-  # 超出 [1, 150] 的局部测量多半是单位或位数错误，拒绝而不是把它当证据
   if (p_meas < 1 || p_meas > 150) {
     stop(sprintf(paste0("bill / usage implies %.1f cents/kWh, outside the plausible 1..150 range; ",
                         "check units (bill in USD per month, usage in kWh per month)."), p_meas),
          call. = FALSE)
   }
-  ## 冲突提示：本地测量与州价相距太远时，不拒绝（用户的 utility 可能确实不同），但在 notes 里说出来
   conflict <- if (is.finite(price_sd)) {
     z <- abs(p_meas - price) / sqrt(price_sd^2 + meas_sd^2)
     if (z > 3) sprintf(paste0(
@@ -90,7 +74,6 @@
          note = paste(c(sprintf("inverse-variance blend, declared meas_sd=%.4f cents/kWh", meas_sd),
                         if (nzchar(conflict)) conflict), collapse = " | "))
   } else {
-    # 实测月份没有先验 sd，无从合成：本地测量只放 price_meas，后验列留空，免得把用户自报值叫"后验"
     list(regime = "measured_local", price_meas = p_meas, posterior = NULL,
          posterior_sd = NULL, implied_usage = implied,
          note = paste(c(paste0("observed regime: no posterior (the measured state price has no prior sd); ",

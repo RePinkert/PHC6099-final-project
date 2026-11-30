@@ -1,20 +1,6 @@
-# mortality-synth.R —— exp#42 寿命指标合成实验（D1b/D2 敏感度合成 × 其他指标）
-# 候选口径（同一 VSRR 数据面，单假设各一函数）：
-#   a) 率与率趋势（.mortality_rate / .mortality_rate_trend）—— 无假设；
-#   b) 合成 e0（.le_synth）—— D1b/D2 敏感度合成：
-#      m = 州 age-adjusted 率 / US age-adjusted 率（VSRR 双侧实测）；
-#      州年龄模式 = 全国年龄模式 × m（源无州×年龄分解，**声明假设**）；
-#      年龄别 mx -> abridged life table（Preston/Chiang 标准法，ax=n/2；85+ 开区间 e=1/m）；
-#      Δe1 = e1_state − e1_national，e0_synth = e0_anchor(D2) + Δe1（**Δe1→Δe0 可移植性为声明假设**）；
-#   c) 早死指标（.premature_synth）—— 同表派生：YPLL-75 proxy（每千 1 岁存活者）+
-#      75 岁前死亡比例（免人口权重，生命表即人口模型）。
-# 数据源：inst/extdata/vsrr_state_quarter_slim.csv.gz + vsrr_national_age_slim.csv.gz（exp#41）
-#         + nchs_life_tables.csv（D2 锚，exp#34）。
-# 出处：方法=Preston, Heuveline, Guillot, Demography (2001) Ch.3 abridged life table；
-#       ax/开区间约定为显式声明，非拟合参数。provisional vintage 异质随行（exp#41 注记）。
 
 .age_bands <- c("1-4", "5-14", "15-24", "25-34", "35-44", "45-54", "55-64", "65-74", "75-84", "85+")
-.age_widths <- c(4, 10, 10, 10, 10, 10, 10, 10, 10, NA_real_)  # 85+ 开区间
+.age_widths <- c(4, 10, 10, 10, 10, 10, 10, 10, 10, NA_real_)
 .age_starts <- c(1, 5, 15, 25, 35, 45, 55, 65, 75, 85)
 
 .synth_method_note <- paste0(
@@ -24,7 +10,6 @@
   "mortality rates are provisional (VSRR vintage heterogeneity)"
 )
 
-## mx 向量 -> abridged life table（l1 = 1e5）；mx 为人年率（率/1e5）
 .abridged_table <- function(mx) {
   stopifnot(length(mx) == 10L, all(is.finite(mx)), all(mx > 0))
   n <- .age_widths
@@ -39,7 +24,6 @@
     lx[i + 1L] <- lx[i] - dx[i]
     Lx[i] <- n[i] * lx[i + 1L] + ax[i] * dx[i]
   }
-  ## 85+ 开区间：q = 1（余者全亡）；e = 1/m（指数尾，声明约定）
   qx[10] <- 1
   e_open <- 1 / mx[10]
   dx[10] <- lx[10]
@@ -53,17 +37,15 @@
   )
 }
 
-## 派生指标（免外部人口权重）：YPLL-75 proxy 与 75 前死亡比例
 .table_derivs <- function(tab) {
   mids <- tab$start + .age_widths / 2
-  mids[10] <- NA_real_  # 85+ 不参与
+  mids[10] <- NA_real_
   w <- ifelse(!is.na(mids) & mids < 75, 75 - mids, 0)
   ypll <- sum(w * tab$dx) / tab$lx[1] * 1000
   prop75 <- sum(tab$dx[!is.na(mids) & mids < 75]) / tab$lx[1]
   list(ypll75_per_1k = ypll, prop_died_before_75 = prop75)
 }
 
-## m = 州/US age-adjusted 率比（双侧实测）；rate_period 传 .vsrr_state_rate
 .mortality_index <- function(state, quarter, rate_period = c("12m", "3m")) {
   rate_period <- match.arg(rate_period)
   s <- .vsrr_state_rate(state, quarter, rate_period, "age_adjusted")$rate_per_100k
@@ -71,7 +53,6 @@
   list(m = s / u, rate_state = s, rate_us = u)
 }
 
-## 候选 b：D1b/D2 敏感度合成 e0
 .le_synth <- function(state, quarter, rate_period = c("12m", "3m")) {
   rate_period <- match.arg(rate_period)
   mi <- .mortality_index(state, quarter, rate_period)
@@ -114,7 +95,6 @@
   )
 }
 
-## 候选 a：率与率趋势（无假设）
 .mortality_rate <- function(state, quarter, rate_period = c("12m", "3m"),
                             rate_type = c("age_adjusted", "crude")) {
   rate_period <- match.arg(rate_period)

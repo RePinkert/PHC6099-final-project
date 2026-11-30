@@ -1,9 +1,3 @@
-# phaseB triplet 预测的包内复刻（exp#33）。
-# 契约来源：inst/extdata/price_forecast_fit.rds 的 $contract 字段（与参考实现 predict_fn 逐行等价）；
-# 复刻偏差由 dev-only 回归测试钉死（tests/testthat/test-price-model.R，对账
-# tests/testthat/fixtures/predict_fn_reference.R —— 该夹具是从研究树冻结出来的唯一副本）。
-# 点 = mean{lag12+12m 漂移(exp#19), 末端水平 v0+b·h, HoltWinters(additive)};
-# 区间 = 漂移口径 origin-sim + horizon 分桶(1..13) + 全州池化 q85（exp#22），n<40 桶退回 obs_max（exp#7）。
 
 .triplet_predict <- function(state, period) {
   if (length(state) != length(period)) {
@@ -88,6 +82,6 @@
     state = state, period = period, price = blended,
     stringsAsFactors = FALSE, row.names = NULL
   )
-  df$.sd <- qv / stats::qnorm(0.95)  # 赋值式保留 1 维 array 的 dim，与 predict_fn 语义一致
+  df$.sd <- qv / stats::qnorm(0.95)
   df
 }

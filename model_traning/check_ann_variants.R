@@ -1,12 +1,3 @@
-# check_ann_variants.R —— 年值协变量变体的诊断（口径/时点差多少）
-#
-# 问题：v3 的年值通道分子用的是 EIA-861 申报州年价（utility 客户数加权的单价均值），
-#       分母与训练目标是 EIA-861M 月度价（收入/销售之比）—— 两个口径。
-#       州级年价中位差 -0.3%、p90 1.8-4.0%、TX/MA 最大 13-18%；
-#       而模型是 51 州池化、**没有州身份通道** → 州相关的偏移学不掉。
-# 这里量的是：各变体下 ann_rel_z 通道上，各州相对训练总体分布的偏移（= 模型看到的多余噪声）。
-#
-# 用法：Rscript model_traning/check_ann_variants.R
 
 source("model_traning/prepare.R")
 source("model_traning/ann_rel_variants.R")
@@ -20,7 +11,6 @@ for (v in c("filed", "panel_mean", "panel_mean_early", "workbook_revsal")) {
   a <- ann_rel_variant(P, ".", variant = v)
   f <- build_price_features(P, a, tf)
   z <- f$arr[, , "ann_rel_z"]
-  ## 训练窗内、mask=1 的格上的州级偏移（相对全体均值）
   sel <- tr & a$mask == 1
   per_state <- tapply(z[sel], rep(rownames(z), each = ncol(z))[sel], mean)
   per_state <- per_state[order(per_state)]

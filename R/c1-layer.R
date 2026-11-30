@@ -1,6 +1,3 @@
-# C1 断供机制层（Form EIA-112, 2024）：随 expected_life_loss() 一同落地，
-# 由 data-raw/assemble_112_slim.R 一次性组装 -> inst/extdata/eia112_state_month_slim.csv.gz。
-## C1 (Form EIA-112, 2024) 断供机制层（exp#39）：State Total 口径（utility 报告值 + State Adjustment）
 .c1_cache <- local({
   m <- NULL
   function() {
@@ -15,7 +12,6 @@
   }
 })
 
-## 覆盖窗口 = 2024-01..2024-12（调查未延展）；窗口外回 NA 行，由调用方注记
 .c1_at <- function(state, period) {
   d <- .c1_cache()
   hit <- d[d$state == state & d$period == period, ]

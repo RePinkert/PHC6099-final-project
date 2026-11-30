@@ -1,12 +1,3 @@
-# conf_report.R —— 最终报告：留出折结论 + "数据外推"段的建议区间 + 数据使用台账
-#
-# 三块输出：
-#   1) 留出折（2025）的覆盖/宽度：选定构造 vs 随包口径；
-#   2) 数据外推段：对**随包 v3 的 2026-08..12 预测**，用选定构造在"样本外残差"上重标定，
-#      给出建议区间，并与随包区间并列（这是"外推置信度"的可操作产物）；
-#   3) 数据使用台账（谁用了哪些月份）——用于人工核对"没有嵌套使用"。
-#
-# 运行：Rscript model_traning/conf_report.R（需先跑 conf_train_folds.R 与 conf_iterate.R）
 
 source("R/conf-protocol.R")
 source("R/conf-harness.R")
@@ -20,7 +11,6 @@ cat("selected:", sel$selected_crit, "/", sel$selected_method, "\n\n")
 P <- conf_load_panel(ROOT); ann <- conf_ann_rel(P, ROOT); months <- colnames(P)
 mi <- function(s) match(s, months)
 
-## ---------- 1. 留出折（2025）----------
 L <- utils::read.csv("model_traning/conf_ledger.csv")
 hold <- L[L$eval_year == 2025L, ]
 cat("== holdout fold 2025 (never used for selection) ==\n")
@@ -35,13 +25,10 @@ cat(sprintf("\nmean coverage: selected %.4f | shipped-style %.4f | nominal %.2f\
 cat(sprintf("mean relative width: selected %.4f | shipped-style %.4f\n",
             mean(sel_h$width_rel), mean(base_h$width_rel)))
 
-## ---------- 2. 四年覆盖画像（选定构造）----------
 prof <- aggregate(cbind(coverage, wis, width_rel) ~ eval_year,
                   L[L$crit == sel$selected_crit & L$method == sel$selected_method, ], mean)
 cat("\n== 4-year coverage profile (selected configuration) ==\n"); print(prof, digits = 4)
 
-## ---------- 3. 数据外推段：给随包 v3 的 2026-08..12 预测配建议区间 ----------
-## 3.1 用 fold-2025 模型（训练<=2022、ES 2023、样本外残差来自 CAL 2024）重标定构造
 f25 <- list(train_last = "2022-12", es = "2023-01..2023-12",
             cal_first = "2024-01", cal_last = "2024-12")
 fit25_path <- sprintf("model_traning/candidates/conf_fit_y2025_%s.rds", sel$selected_crit)
@@ -53,7 +40,6 @@ cal25 <- d25[d25$target >= f25$cal_first & d25$target <= f25$cal_last, ]
 pars_sel <- conf_fit_iv(cal25, sel$selected_method, NOMINAL)
 pars_base <- conf_fit_iv(cal25, "shipped", NOMINAL)
 
-## 3.2 随包 v3 在 origin 2026-07 的点预测（发货口径）
 shipped <- readRDS(file.path(ROOT, "inst", "extdata", "price_lstm_fit.rds"))
 X <- conf_feature_batch(shipped, P, ann, rownames(P), shipped$fit_as_of)
 yn <- conf_forward_norm(shipped, X)
@@ -62,7 +48,6 @@ fc_point <- do.call(rbind, lapply(rownames(P), function(s) {
   data.frame(state = s, h = 1:5, point = pr, stringsAsFactors = FALSE)
 }))
 
-## 外推段的逐州尺度：origin 月（2026-07）之前的 12 个月对数变化 sd，归一到中位数 1
 vol_at_origin <- function(state) {
   j <- mi(shipped$fit_as_of)
   p <- P[state, (j - 12):j]
@@ -113,7 +98,6 @@ names(shipped_w) <- c("h", "shipped_width_rel")
 print(merge(agg, shipped_w), digits = 4)
 utils::write.csv(out, "model_traning/conf_extrapolation_intervals.csv", row.names = FALSE)
 
-## ---------- 4. 数据使用台账 ----------
 cat("\n== data-usage ledger (who used which target months) ==\n")
 ledger <- data.frame(
   role = c("FIT", "ES", "CAL", "EVAL(dev)", "EVAL(holdout)"),

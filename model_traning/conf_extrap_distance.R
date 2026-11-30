@@ -1,19 +1,3 @@
-# conf_extrap_distance.R —— 外推距离曲线：误差/覆盖随"输入间隔"和"外推距离"怎么变
-#
-# 为什么需要它：随包预测窗 2026-08..12 的输入间隔是 18 个月（训练 origin 只到 2025-01，
-# 预测 origin 是 2026-07），外推距离 14..18 个月。滚动起点的四个折正好覆盖这个区间，
-# 所以"误差随外推距离的曲线"就是外推段的诚实刻画；2026-08 的真值（EIA-861M 2026-10-23 版）
-# 给出了这条曲线上第一个真实锚点。
-#
-# 两种距离：
-#   gap  = 预测 origin 距最后一个训练 origin 的月数（输入有多久没见过的）
-#   dist = 目标月距最后一个训练目标月（train_last）的月数（被外推了多远）
-#
-# 输出：
-#   model_traning/conf_extrap_distance.csv   逐折逐 gap/dist/h
-#   model_traning/conf_extrap_curve.csv       跨折汇总（曲线）
-#
-# 用法：Rscript model_traning/conf_extrap_distance.R
 
 source("R/conf-protocol.R")
 source("R/conf-harness.R")

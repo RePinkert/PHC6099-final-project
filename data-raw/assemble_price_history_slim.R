@@ -1,9 +1,3 @@
-# assemble_price_history_slim.R —— 价格 LSTM 特征所需的历史电价面（2010-01..2026-07）
-# 来源：EIA-861M bulk workbook, Monthly-States sheet（无需 API key）
-#   https://www.eia.gov/electricity/data/eia861m/xls/sales_revenue.xlsx
-# 第 4 列为 Data Status，第 8 列为住宅电价（cents/kWh）。即使源文件已有
-# 2026-08，仍按冻结预测契约截在 fit_as_of = 2026-07。
-# 产物：inst/extdata/price_history_slim.csv.gz
 
 stopifnot(requireNamespace("readxl", quietly = TRUE))
 

@@ -1,9 +1,5 @@
-# test-granularity.R —— 颗粒度与置信度声明层（W0 起：州是唯一颗粒度）
-# 钉住：①州是唯一颗粒度（ZIP 不再参与任何数值） ②州年价带 min/max 且自洽 ③within_state_sd 是独立可复算的
-# ④tier 只按"观测 / 模型"分，不再有 ZIP 级 A
 
 test_that("the state value is the whole answer, and no ZIP is weighted anywhere", {
-  ## 2026-11-17 起包内没有 ZIP->州 映射：同州不同 ZIP 不再产生任何差异
   a <- lifewatt:::.price_at(anchor_state_fl, "2026-07")
   b <- lifewatt:::.price_at("fl", "2026-07")
   expect_identical(a, b)
@@ -32,7 +28,6 @@ test_that("within-state spread equals an independent customer-weighted sd", {
   expect_equal(got$sd, want, tolerance = 1e-12)
   expect_equal(got$year, 2024L)
   expect_gt(got$sd, 0)
-  # years beyond the final releases fall back to the latest one
   expect_equal(lifewatt:::.within_state_spread("FL", 2026)$year, max(lifewatt:::.annual_years()))
   expect_equal(lifewatt:::.within_state_spread("FL", 2000)$year, min(lifewatt:::.annual_years()))
 })
@@ -70,7 +65,7 @@ test_that("within-state spread ignores EIA state-adjustment pseudo-utilities", {
   slim <- lifewatt:::.annual_slim()
   adj <- slim[slim$eiaid == "99999" & slim$year == 2023 & slim$state == "AL", ]
   expect_equal(nrow(adj), 1L)
-  expect_gt(adj$cus, 0)  # positive customers, so only the eiaid filter keeps it out
+  expect_gt(adj$cus, 0)
   s <- slim[slim$year == 2023 & slim$state == "AL" & slim$eiaid != "99999" & slim$cus > 0, ]
   mu <- stats::weighted.mean(s$price, s$cus)
   want <- sqrt(sum(s$cus * (s$price - mu)^2) / sum(s$cus))

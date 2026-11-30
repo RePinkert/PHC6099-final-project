@@ -1,7 +1,3 @@
-# test-price-lstm.R —�?LSTM 预测 regime 的冻结契�?
-# 三层钉死：①黄金�?1e-10（纯 R 前向 vs 冻结夹具，防实现漂移�?
-#           ②独立朴素前向对拍（测试内重算，防两侧同错）
-#           ③窗口契约（h=1..5 供给、越界诚实拒绝）
 
 test_that("lstm predictor reproduces the frozen golden values (1e-10)", {
   path <- test_path("fixtures", "price_lstm_golden.csv")
@@ -20,7 +16,6 @@ test_that("lstm forward recomputes independently (naive loop, in-test reference)
   W <- fit$weights
   hs <- fit$n_hidden
   w <- lifewatt:::.lstm_feature_window("FL", fit$fit_as_of)
-  ## 朴素逐步重算：显式循�?+ 门展开（与 R/price-lstm.R 向量化实现不同路径）
   h <- rep(0, hs); cc <- rep(0, hs)
   for (t in seq_len(nrow(w))) {
     x <- w[t, ]
@@ -62,7 +57,6 @@ test_that("price_at predicted branch serves the LSTM source for the gap months",
   expect_equal(r$regime, "predicted")
   expect_match(r$source, "LSTM price forecast", fixed = TRUE)
   expect_true(is.finite(r$price_sd) && r$price_sd > 0)
-  ## 4 年窗口闭合：2026-08..12 全部由拟合数据供�?
   for (p in sprintf("2026-%02d", 8:12)) {
     rr <- lifewatt:::.price_at("FL", p)
     expect_equal(rr$regime, "predicted")
@@ -79,11 +73,8 @@ test_that("lstm fit contract ledger is intact", {
   expect_true(all(is.finite(fit$forecast$price)))
   expect_true(all(fit$forecast$q_lo < fit$forecast$price &
                     fit$forecast$price < fit$forecast$q_hi))
-  ## 85% 区间覆盖率台账在验收�?[0.85, 0.95]（校准口径）
   expect_true(all(fit$coverage$calib_in_sample >= 0.80))
-  ## 区间直接取残差的 5%/95% 分位，不做对称化（偏斜方向随 h 变化：h=1..4 右偏，h=5 左偏�?
   expect_true(all(abs(fit$intervals$r_q95 + fit$intervals$r_q05) > 1e-6))
-  ## 去掉偏差校正后不再携�?point_bias；早停窗偏差只作诊断
   expect_null(fit$point_bias)
   expect_length(fit$es_bias_diagnostic, fit$h_max)
 })
@@ -92,7 +83,6 @@ test_that("package prediction path carries no torch dependency", {
   p <- system.file("DESCRIPTION", package = "lifewatt")
   desc <- if (nzchar(p)) readLines(p) else readLines(test_path("..", "..", "DESCRIPTION"))
   expect_false(any(grepl("torch", desc)))
-  # 安装态（R CMD check）没�?../../NAMESPACE；用运行时已加载的导入表，两种模式都成立
   expect_false("torch" %in% names(getNamespaceImports("lifewatt")))
   lifewatt:::.lstm_predict("FL", "2026-12")
   expect_false("torch" %in% loadedNamespaces())
@@ -101,14 +91,13 @@ test_that("package prediction path carries no torch dependency", {
 test_that(".sd is the Gaussian scale implied by the 85% absolute-residual quantile", {
   iv <- lifewatt:::.price_lstm_fit()$intervals
   p <- lifewatt:::.lstm_predict(rep("FL", 5), sprintf("2026-%02d", 8:12))
-  # P(|e| <= abs_q85) = 0.85 under N(0, sd) => abs_q85 = sd * qnorm(0.925)
   expect_equal(p$.sd, p$price * iv$abs_q85[p$h] / qnorm(0.925), tolerance = 1e-12)
   z <- iv$abs_q85[p$h] * p$price / p$.sd
   expect_equal(2 * pnorm(z) - 1, rep(0.85, 5), tolerance = 1e-12)
 })
 
 test_that("frozen calibration quantiles reproduce from the shipped weights and data", {
-  skip_on_cran()  # ~25 s: 459 forward passes (origins 2025-06..2026-02 x 51 states)
+  skip_on_cran()
   ns <- asNamespace("lifewatt")
   fit <- ns$.price_lstm_fit()
   ph <- ns$.price_history_wide()
@@ -184,7 +173,6 @@ test_that("v3 relative channels match their definitions (log price / 12-month me
   p <- lifewatt:::.price_history_wide()["FL", ]
   M <- names(p); j <- match("2026-07", M)
   expect_equal(w[36, 1], log(p[[j]] / mean(p[(j - 11):j])), tolerance = 1e-12)
-  ## 2026-07 起点可用的最新年度值是 2024 年（2025-10 发布�?
   a <- utils::read.csv(system.file("extdata", "eia861_state_annual.csv.gz", package = "lifewatt"))
   a24 <- a$price[a$state == "FL" & a$year == 2024]
   k <- match("2025-10", M)

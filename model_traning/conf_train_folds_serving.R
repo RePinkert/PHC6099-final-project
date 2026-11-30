@@ -1,26 +1,3 @@
-# conf_train_folds_serving.R —— "服务 regime"折：把滚动起点的留出压到 12 个月
-#
-# 为什么需要它：conf_extrap_distance.R 量出
-#   * 折上评估的 gap（预测 origin 距最后一个训练 origin）= 25..40 个月；
-#   * 随包实际服务时 gap = 18 个月（训练 origin 至 2025-01，预测 origin 2026-07）；
-#   * 随包区间标定窗（目标 2026-02..07）落在 gap ≈ 12 的"新鲜"端。
-#   => 四年画像刻画的是**比实际服务更难**的 regime；在这个 regime 上选出的区间构造，
-#      直接换到服务 regime 只会更宽（2026-08 实测：随包 h=1 覆盖 0.9804，
-#      研究分支的建议区间覆盖 0.9608 但宽 3 倍）。
-#
-# 本折的做法：把 ES + CAL 从 24 个月压到 12 个月（ES 6 + CAL 6），评估窗整体前移，
-# 使评估 origin 落在距最后一个训练 origin 18 个月处 —— 与随包服务 regime 对齐。
-#
-# 折（评估年 y=2026）的角色划分（全部按**目标月**）：
-#   FIT   目标月 <= Dec(2023-12)          -> 只学权重
-#   ES    目标月 2024-01..2024-06          -> 早停（ES-A <= 2024-03 定区间参数，ES-B 打分）
-#   CAL   目标月 2024-07..2024-12          -> 只定区间构造
-#   EVAL  目标月 2025-02..2026-01          -> 只量一次（评估 origin = 2025-01..2025-12）
-#
-# 与 conf_train_folds.R 的差别只有三处：折定义、ES origin 的取法（并把 ES 行限制在 ES 窗内）、
-# 以及评估 origin 由 conf_serving_eval.R 用同样的规则枚举。
-#
-# 运行：Rscript model_traning/conf_train_folds_serving.R
 
 source("model_traning/prepare.R")
 source("model_traning/ann_rel_variants.R")
@@ -32,13 +9,6 @@ SEQ <- 36L; H <- 5L; HID <- 64L
 LR <- 1e-3; BATCH <- 512L; MAX_EPOCHS <- 240L; PATIENCE <- 60L
 NOMINAL <- CONF_NOMINAL
 
-## ---- 可调参数（环境变量；默认值 = 已发布的那次训练）----
-## SERVING_ANN    年值协变量口径：filed | panel_mean | panel_mean_early | workbook_revsal
-## SERVING_CRIT   早停准则（逗号分隔）：mse | wis
-## SERVING_STOP   早停方式：patience | fixed（fixed = 固定训练 N 个 epoch，把"准则"与"停在哪"解耦）
-## SERVING_PATIENCE / SERVING_EPOCHS
-## SERVING_FOLDS  评估年（逗号分隔）：2026 | 2027
-## SERVING_TAG    文件名后缀（留空 = 与已发布的候选文件同名）
 ANN_VARIANT <- Sys.getenv("SERVING_ANN", "filed")
 CRITS <- strsplit(Sys.getenv("SERVING_CRIT", "mse,wis"), ",", fixed = TRUE)[[1]]
 STOP_MODE <- Sys.getenv("SERVING_STOP", "patience")
@@ -52,12 +22,11 @@ cat(sprintf("== serving fits: ann=%s crit=%s stop=%s patience=%d fixed_epochs=%d
             ANN_VARIANT, paste(CRITS, collapse = "/"), STOP_MODE, PATIENCE, FIXED_EPOCHS, MIN_EPOCH,
             paste(EVAL_YEARS, collapse = "/"), TAG, SEED_BASE))
 
-## 折定义（服务 regime：留出 12 个月，评估 origin 距最后一个训练 origin 18 个月）
 conf_fold <- function(y) {
   list(eval_year = y,
        train_last = sprintf("%04d-12", y - 3L),
        es_first = sprintf("%04d-01", y - 2L), es_last = sprintf("%04d-06", y - 2L),
-       es_a_last = sprintf("%04d-03", y - 2L),      # ES-A 定区间参数
+       es_a_last = sprintf("%04d-03", y - 2L),
        cal_first = sprintf("%04d-07", y - 2L), cal_last = sprintf("%04d-12", y - 2L),
        eval_first = sprintf("%04d-02", y - 1L), eval_last = sprintf("%04d-01", y))
 }
@@ -108,7 +77,6 @@ conf_train_one <- function(fold, crit = "mse", seed = 20261103L) {
   arr <- feat$arr; NCH <- dim(arr)[3]
   j_fit_last <- im(fold$train_last); j_es_first <- im(fold$es_first); j_es_last <- im(fold$es_last)
   origins_train <- seq(SEQ, j_fit_last - H)
-  ## ES origin：目标月落在 ES 窗内的那些 origin（h=1..5 都要有），并把 ES 行限制在 ES 窗内
   origins_es <- seq(max(SEQ, j_es_first - H), j_es_last - 1)
   tt <- fit_target_transform(P, origins_train, H)
   build_xy <- function(j0s) {
@@ -140,7 +108,6 @@ conf_train_one <- function(fold, crit = "mse", seed = 20261103L) {
                     stringsAsFactors = FALSE)
     d$rel <- (d$true - d$pred) / d$pred
     d$target_month <- MONTHS[d$target]
-    ## 只保留 ES 窗内的行（origin 取法变了，ES 行的目标月可能落在窗外）
     d <- d[d$target_month >= fold$es_first & d$target_month <= fold$es_last, ]
     a <- d[d$target_month <= fold$es_a_last, ]; b <- d[d$target_month > fold$es_a_last, ]
     alpha <- 1 - NOMINAL
@@ -177,8 +144,6 @@ conf_train_one <- function(fold, crit = "mse", seed = 20261103L) {
     if (epoch %% 20 == 0) cat(sprintf("   epoch %3d es_mse %.4f es_wis %.4f es_cov %.3f\n",
                                       epoch, ev$mse, ev$wis, ev$cov))
     sc <- score_of(ev)
-    ## 早停下限：早于 MIN_EPOCH 的 epoch 不参与"选权重"（fold 2025 的 wis 准则停在 epoch 3，
-    ## 那次"更稳"是**没训练**的副产品，不是置信度目标的功劳）
     eligible <- epoch >= MIN_EPOCH
     if (eligible && is.finite(sc) && sc < best$score - 1e-9) {
       best <- list(score = sc, epoch = epoch,

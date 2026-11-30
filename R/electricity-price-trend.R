@@ -1,5 +1,3 @@
-# electricity_price_trend() —— 电价趋势视图（实装自 exp#37；W0 起收州）。
-# 年度同比 = A1 州年价差（客户加权）；月度环比 = B1 州级月频序列差（42 行）。
 #' Change in average electricity price over time
 #'
 #' Year-over-year change of the state-level annual price (EIA-861, 2024 and 2025

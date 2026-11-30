@@ -1,17 +1,3 @@
-# data-raw/assemble_eia861m_monthly.R —— B1 州级住宅月价缓存，改由 EIA-861M 批量文件组装
-#
-# 源：EIA-861M「Sales and revenue」月度州表（无需 API key，www.eia.gov 直接下载）
-#     https://www.eia.gov/electricity/data/eia861m/xls/sales_revenue.xlsx
-#     sheet Monthly-States：Year, Month, State, Data Status, RESIDENTIAL Revenue/Sales/Customers/Price ...
-# 与原 EIA API（retail-sales）同源：2025 年以前与旧缓存逐格一致；差异只来自 EIA 对 2025+ 的回改
-# （例：MD 2026-03 旧缓存 35.85 为初值，现值 22.2）。
-#
-# 产物：inst/extdata/b1_monthly_cache.csv (state, period, price, data_status)
-#   - 窗口仍为声明的 2023-01..2026-07（预测 regime 的 fit_as_of 不因新月份到达而移动；
-#     重训时再一起前移）；
-#   - data_status 取源表的 Final / Preliminary，下游 provisional 由它决定，而不是按日期猜。
-# 源文件缓存在 data-raw/eia861m/（.gitignore），下载日期写进 data-raw/eia861m/DOWNLOADED。
-# 从包根目录运行：Rscript data-raw/assemble_eia861m_monthly.R
 
 cache <- "data-raw/eia861m"
 dir.create(cache, showWarnings = FALSE, recursive = TRUE)

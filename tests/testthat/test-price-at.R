@@ -1,5 +1,3 @@
-# test-price-at.R —— `.price_at(state, time)` 的双分支契约（W0 起收州）
-# 观察分支 = B1 cache 逐位；预测分支 = LSTM + 区间；两者都不再有 zip/degraded_from。
 
 test_that("observed branch returns cache-verbatim price (anchor: FL)", {
   r <- lifewatt:::.price_at(anchor_state_fl, "2026-07")
@@ -10,7 +8,6 @@ test_that("observed branch returns cache-verbatim price (anchor: FL)", {
   expect_true(r$provisional)
   expect_equal(r$unit, "cents/kWh")
   expect_equal(r$level, "state")
-  ## W0：没有 ZIP 降级可声明，也没有 ZIP 名下的列
   expect_true(is.na(r$degraded_from))
   expect_true(is.na(r$mapping_vintage))
   expect_false("zip" %in% names(r))
@@ -49,13 +46,11 @@ test_that("beyond-window inputs dispatch to the predicted branch (exp#33)", {
   expect_true(is.finite(fut$price_sd) && fut$price_sd > 0)
   expect_true(is.na(fut$provisional))
   expect_equal(fut$fit_as_of, "2026-07")
-  ## 区间列与 price_sd 同口径（|r| <= abs_q85 那条带），并自带覆盖声明
   expect_true(is.finite(fut$price_lo) && fut$price_lo > 0)
   expect_true(is.finite(fut$price_hi) && fut$price_hi > fut$price)
   expect_lt(fut$price_lo, fut$price)
   expect_match(fut$price_interval_basis, "abs_q85 band", fixed = TRUE)
   expect_match(fut$price_interval_basis, "NOT joint over h=1..5", fixed = TRUE)
-  ## 观测 regime：没有预测区间 -> NA（不是 0，也不是假的窄带）
   obs <- lifewatt:::.price_at(anchor_state_fl, "2026-07")
   expect_true(is.na(obs$price_lo) && is.na(obs$price_hi))
   expect_true(is.na(obs$price_interval_basis))

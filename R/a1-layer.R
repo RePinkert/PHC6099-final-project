@@ -1,17 +1,3 @@
-# A1 (EIA-861) 年度层内部 API（exp#36；W0 起只答州）。
-# slim 组装：data-raw/assemble_861_slim.R（一次性下载 + Bundled/Part A + O 优先去重）。
-#
-# 口径（W0，2026-11）：
-#   price      = 该州全部居民 utility 的客户加权均价（= eia861_state_annual 的同一定义）
-#   price_min  = 该州最便宜的居民 utility 年价（只看居民客户 >= 100 户的 utility）
-#   price_max  = 该州最贵的居民 utility 年价（同上）
-#   n_utility  = 参与 price 的 utility 行数；n_utility_in_range = 参与 min/max 的行数
-# 2026-11-17：min/max 曾被个位数客户的实体带偏（MI 2023 Sunnova 1 户 285 c/kWh，
-# NM 2024 Tesla 3 户 2.69），所以范围只取 >= .range_customer_floor 户的 utility；
-# 客户加权均价不受影响（这些实体的权重本来就可忽略），仍用全部行。
-# 后三者是**描述性**的：它们声明"州值离某个 ZIP 的真实价可能有多远"，不参与任何加权。
-# ZIP 内的人口份额混合（v1 的 .zip_shares / weight_basis / share_overlap_frac）已删除：
-# 见 docs/confidence-plan.md 的 D1。
 
 .annual_slim <- local({
   m <- NULL
@@ -29,8 +15,6 @@
 
 .annual_years <- function() sort(unique(.annual_slim()$year))
 
-## 该州某年的居民 utility 行（排除 EIA 的 "Adjustment YYYY" 伪 utility 99999，
-## 以及价格/客户数不可用的行）——price 与 min/max 必须取自同一个集合，否则两者不可比
 .range_customer_floor <- 100L
 
 .state_utility_rows <- function(state, year) {

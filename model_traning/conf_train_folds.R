@@ -1,27 +1,3 @@
-# conf_train_folds.R —— 滚动起点（rolling-origin）重训：每个评估年一个**只用过去**的模型
-#
-# 为什么必须重训而不是只换区间：
-#   区间构造要用"残差"，残差要来自**样本外**的预测。如果模型本身见过评估年的月份，
-#   量到的覆盖是"训练内覆盖"——这就是嵌套使用数据。
-#   而如果模型只训练到 2019 再去预测 2025，LSTM 的隐状态会在分布外输入上爆炸
-#   （实测：Stage A 单点模型在 2022+ 的重放出现 exp() 溢出 -> NaN 预测），
-#   这正是随包 v3 之前的接缝事故的同一类问题。
-#   => 唯一干净的做法：每个评估年都重训一个"只看过去"的模型（滚动起点），再在**该年的
-#      前一年**上校准区间，最后只在评估年上量一次覆盖。
-#
-# 折（评估年 y）的角色划分（全部按**目标月**）：
-#   FIT   目标月 <= Dec(y-3)   -> 只学权重
-#   ES    目标月 Jan(y-2)..Dec(y-2) -> 只做早停（内部再切两段：前段定区间参数、后段打分，
-#                                     于是"置信度"本身成为早停目标）
-#   CAL   目标月 Jan(y-1)..Dec(y-1) -> 只定区间构造（分位数/偏差/尺度）
-#   EVAL  目标月 Jan(y)..Dec(y)     -> 只量一次
-# 折：y = 2022, 2023, 2024（开发折，用于**选**区间构造）+ y = 2025（留出折，只用于最终报告）
-#
-# 两种早停准则（同一网络，只换"选哪一版权重"的评分）：
-#   mse   控制组：ES 窗 MSE（随包 v3 的做法）
-#   wis   新目标：ES 窗上 conformal 区间的 WIS + 覆盖偏差惩罚（置信度即训练目标）
-#
-# 运行：Rscript model_traning/conf_train_folds.R
 
 source("model_traning/prepare.R")
 source("R/conf-protocol.R")
@@ -34,12 +10,11 @@ NOMINAL <- CONF_NOMINAL
 EVAL_YEARS <- c(2022L, 2023L, 2024L, 2025L)
 CRITS <- c("mse", "wis")
 
-## 折定义
 conf_fold <- function(y) {
   list(eval_year = y,
        train_last = sprintf("%04d-12", y - 3L),
        es_first = sprintf("%04d-01", y - 2L), es_last = sprintf("%04d-12", y - 2L),
-       es_a_last = sprintf("%04d-06", y - 2L),      # ES-A 定区间参数
+       es_a_last = sprintf("%04d-06", y - 2L),
        cal_first = sprintf("%04d-01", y - 1L), cal_last = sprintf("%04d-12", y - 1L),
        eval_first = sprintf("%04d-01", y), eval_last = sprintf("%04d-12", y))
 }

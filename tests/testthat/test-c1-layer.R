@@ -1,6 +1,3 @@
-# test-c1-layer.R —�?C1 (Form EIA-112) 机制列契约（exp#39�?
-# 锚值来�?inst/extdata/eia112_state_month_slim.csv.gz（State Total 口径）；
-# 源文�?data-raw/eia112/112_electric_utility_2024.xlsx �?assemble_112_slim.R 一次性组装�?
 
 test_that("C1 slim coverage: 51 states x 12 months of 2024", {
   d <- lifewatt:::.c1_cache()

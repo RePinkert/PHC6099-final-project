@@ -1,6 +1,3 @@
-# test-user-scenarios.R —— 用户侧回归用例（W0：价格/寿命收州；2026-11-17 起 ZIP 只在健康侧按 ZCTA 用）
-# 数值契约用 expect_equal 对账内部层；快照只锁用户可见的形状与报错文本。
-# 与 HANDOVER 的真实调用留档一一对应；W0 改写了首参与列集，快照随之重录。
 
 test_that("scenario 1: 查现在的电价（observed，账单未填）", {
   r <- expected_life_loss(anchor_state_fl, "2026-07")
@@ -42,7 +39,7 @@ test_that("scenario 4: 账单+用量 → 贝叶斯后验收紧（inverse-varianc
   expect_equal(r$price_posterior, (w_m * p_meas + w_p * prior$price) / (w_m + w_p),
                tolerance = 1e-9)
   expect_equal(r$price_posterior_sd, sqrt(1 / (w_m + w_p)), tolerance = 1e-9)
-  expect_lt(r$price_posterior_sd, prior$.sd)   # 证据必须收紧先验
+  expect_lt(r$price_posterior_sd, prior$.sd)
 })
 
 test_that("scenario 5: 无来源弹性 → delta_le 只能是调用方声明参数", {
@@ -83,12 +80,10 @@ test_that("scenario 7: 逐月序列（mom 43 行，provisional = EIA Preliminary
 })
 
 test_that("scenario 8: ZIP 只在健康侧按 ZCTA 归一化；价格/寿命层收州", {
-  ## 归一化仍在：health_measure() 靠它按 ZCTA 查 CDC PLACES
   expect_equal(lifewatt:::.zip5(anchor_zip_multi), anchor_zip_multi)
   expect_equal(lifewatt:::.zip5(paste0(anchor_zip_fl, "-4401")), anchor_zip_fl)
   expect_equal(lifewatt:::.zip5("01002"), "01002")
-  expect_error(lifewatt:::.zip5("1002"), "leading zeros required", fixed = TRUE)  # 4 位写法拒绝，防呆
-  ## 价格/寿命层：只有州码入口，州码的两种写法给出同一行数值
+  expect_error(lifewatt:::.zip5("1002"), "leading zeros required", fixed = TRUE)
   expect_equal(expected_life_loss(anchor_state_nc, "2026-09", delta_le = 0.02)$state, "NC")
   expect_identical(expected_life_loss(anchor_state_fl, "2026-07"),
                    expected_life_loss("fl", "2026-07"))
@@ -107,7 +102,6 @@ test_that("scenario 9: 讲不通的输入会被指名拒绝（快照锁定用户
   expect_snapshot(
     tryCatch(life_expectancy(anchor_state_fl, quarter = "2024-06"), error = function(e) e)$message
   )
-  # 无 year/period 直接调用：mock 意向下必须有指路信息
   expect_snapshot(
     tryCatch(electricity_price(anchor_state_fl), error = function(e) e)$message
   )
@@ -139,8 +133,8 @@ test_that("scenario 11: 健康侧查糖尿病与高血压（ZCTA 原生，带 95
   expect_equal(unique(r$value_type), "Crude prevalence")
   expect_equal(unique(r$brfss_year), 2023L)
   expect_equal(unique(r$level), "zcta")
-  expect_equal(unique(r$degraded_from), "zip")   # ZIP -> 同五位 ZCTA，必须随行声明
-  expect_false(any(r$provisional))               # 已发布横截面，不是暂定 vintage
+  expect_equal(unique(r$degraded_from), "zip")
+  expect_false(any(r$provisional))
   expect_provenance_cols(r)
   expect_snapshot(print(r[, c("zip", "measure_id", "measure", "value", "low_ci", "high_ci")]))
 })
@@ -152,9 +146,7 @@ test_that("scenario 12: measure = NULL 返回该 ZCTA 实有项（抑制项缺�
   expect_lte(nrow(r), anchor_health_n_measures_max)
   expect_equal(anyDuplicated(r$measure_id), 0L)
   expect_true(all(r$brfss_year == 2023L))
-  # E1 规则：5 项 BRFSS-2022 指标一律不出现
   expect_false(any(c("COLON_SCREEN", "DENTAL", "MAMMOUSE", "SLEEP", "TEETHLOST") %in% r$measure_id))
-  # 排序 = category 字典序内嵌 measure_id，用户可稳定 diff
   expect_identical(r$category, sort(r$category))
   expect_equal(sort(unique(r$category)),
                c("Disability", "Health Outcomes", "Health Risk Behaviors",
@@ -165,15 +157,10 @@ test_that("scenario 13: 抑制项与拼错 ID 报同一个错，坏 ZIP 各自�
   local_mocked_bindings(.places_fetch = read_places_fixture)
   expect_error(health_measure(anchor_zip_fl, measure = "NOPE"),
                "Measure(s) not available", fixed = TRUE)
-  # SLEEP 是全国口径存在的指标，但被 32601 抑制 -> 在响应里真的没有这一行，
-  # 因此与拼错 ID 报同一个错；这不是 bug，而是 PLACES 的抑制语义。
   expect_error(health_measure(anchor_zip_fl, measure = "SLEEP"), "not available", fixed = TRUE)
-  # 大写化后再校验，用户写 "diabetes" 不该报错
   expect_equal(health_measure(anchor_zip_fl, measure = "diabetes")$measure_id, "DIABETES")
-  # ZIP 归一化边界：ZIP+4 与前导零 5 位
   expect_equal(health_measure(paste0(anchor_zip_fl, "-4401"))$zip[1], anchor_zip_fl)
   expect_equal(health_measure("01002")$zip[1], "01002")
-  # 用户可见报错文本快照
   expect_snapshot(tryCatch(health_measure("abcde"), error = function(e) e)$message)
   local_mocked_bindings(.places_fetch = function(zip5) read_places_fixture(zip5)[0, ])
   expect_snapshot(tryCatch(health_measure("99999"), error = function(e) e)$message)

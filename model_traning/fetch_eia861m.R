@@ -1,21 +1,3 @@
-# model_traning/fetch_eia861m.R —— 取 EIA-861M 月度工作簿（研究侧真值源）
-#
-# 源：https://www.eia.gov/electricity/data/eia861m/xls/sales_revenue.xlsx
-#     sheet "Monthly-States"：Year, Month, State, Data Status, 然后是
-#     RESIDENTIAL / COMMERCIAL / INDUSTRIAL 三块，每块 Revenue, Sales, Customers, Price。
-#
-# 为什么不直接跑 data-raw/assemble_eia861m_monthly.R：
-#   那个脚本会把工作簿截到 2026-07 并重写随包的 inst/extdata/b1_monthly_cache.csv。
-#   本轮要的是 2026-08..12 的真值（外推段的评估），**不动随包冻结物**，
-#   所以这里只落到 gitignored 的研究侧表里。
-#
-# 产物（均在 .gitignore 内）：
-#   data-raw/eia861m/sales_revenue.xlsx      工作簿原件
-#   data-raw/eia861m/DOWNLOADED              下载日期 + md5 + 字节数
-#   model_traning/candidates/truth_eia861m_monthly.csv   全窗口州级月面（含 rev/sal/cus）
-#   model_traning/candidates/truth_extrap_segment.csv     外推段真值（2026-08..12）
-#
-# 用法：Rscript model_traning/fetch_eia861m.R
 
 suppressPackageStartupMessages({
   stopifnot(requireNamespace("readxl", quietly = TRUE))
@@ -41,8 +23,6 @@ raw <- suppressMessages(readxl::read_excel(
   col_types = rep("text", 24), .name_repair = "minimal"
 ))
 
-# 列位（与 data-raw/assemble_eia861m_monthly.R 一致：1=Year 2=Month 3=State 4=Data Status）
-# 住宅块：5=Revenue 6=Sales 7=Customers 8=Price
 d <- data.frame(
   year = suppressWarnings(as.integer(raw[[1]])),
   month = suppressWarnings(as.integer(raw[[2]])),

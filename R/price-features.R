@@ -1,21 +1,4 @@
-# price-features.R —— 面向用户的「价格特征」与「滞后矩阵」（2026-11-17 解冻）
-#
-# 这两个函数一直挂在设计稿的"未落地"清单上（candidate-list §包结构「设计稿里没有落地的部分」：
-# `price_features()` / `lag_matrix()` 未落地为导出；滚动/滞后统计内联在价格与 LE 两个 LSTM 前向里）。
-# 2026-11-17 解冻：算力本来就在包里——`.lstm_predict()` 的 36 月输入窗就是这么拼出来的
-# （训练侧同口径见 model_traning/prepare.R）。把同一批计算以**普通用户看得懂的单位**交还给用户：
-# 不用懂 z-score / min-max / mask / age，也能拿到"这个州这个月多少钱、最近三个月典型多少、
-# 跟去年同月比涨了多少、现在处在年度什么位置"。
-#
-# 口径纪律（沿用本包一贯做法）：
-#   · 全部是**实测**（EIA-861M 零售销售），不是模型输出——预测区间在
-#     `expected_life_loss()` / `my_electricity()` 的 `price_lo`/`price_hi` 上，这里不重复给区间；
-#   · 单位一律 cents/kWh 与 %，不出现研究口径的字符串；
-#   · 每行带 provenance 五列（source/level/degraded_from/mapping_vintage/provisional）；
-#   · provisional 逐月随行（EIA 标 Preliminary 的月份），不合并成"总体临时"标签；
-#   · 数据窗口 = 随包 price_history_slim（2010-01..2026-07），与 B1 cache 重叠段逐位相同（实测差 0）。
 
-## 州×年客户加权年价（EIA-861 state annual，2010..2025）：用作"这个月处在年度什么位置"的基准
 .state_annual_prices <- local({
   cached <- NULL
   function() {
@@ -35,7 +18,6 @@
   }
 })
 
-## 某个月的"年度参考价"：该州该年的客户加权年价；2026 年尚未发布 -> NA（不拿邻年顶替）
 .annual_price_for <- function(state, period) {
   yr <- as.integer(substr(period, 1L, 4L))
   A <- .state_annual_prices()
@@ -43,7 +25,6 @@
   unname(A[state, as.character(yr)])
 }
 
-## 尾部均值 / 尾部斜率：只用实测月；窗口不足则 NA（不用更短的窗口悄悄顶替）
 .tail_mean <- function(x, k) if (length(x) < k) NA_real_ else mean(x[(length(x) - k + 1L):length(x)])
 .tail_slope <- function(x, k) {
   n <- length(x)

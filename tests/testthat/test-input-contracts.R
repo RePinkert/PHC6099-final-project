@@ -1,9 +1,3 @@
-# test-input-contracts.R —— 输入契约测试：防呆 / 防注入弹药包。
-# 原则：任何含糊或恶意输入必须被显式拒绝并给出可行动的报错，绝不静默改写。
-# W0 起有两个入口闸门，各自只认自己那一半：
-#   .zip5()       —— 5 位数字（只剩 health_measure 用它按 ZCTA 查 CDC PLACES）
-#   .state_code() —— 2 字母州码或州全名（价格 / 寿命层），并指名拒绝 ZIP 形状
-# 两者都拒绝的输入（注入串）在价格侧报"Unknown state"，在健康侧报"Invalid zip"。
 
 test_that("zip contract: accepted shapes normalize deterministically", {
   expect_equal(lifewatt:::.zip5("32601"), "32601")
@@ -39,7 +33,6 @@ test_that("zip contract: ambiguous or malformed shapes are refused, never rewrit
 })
 
 test_that("state contract: the two entry gates are not interchangeable", {
-  ## ZIP 形状 -> 价格层：指名拒绝并指路
   expect_error(expected_life_loss(anchor_zip_fl, "2026-07"), "looks like a ZIP code", fixed = TRUE)
   expect_error(my_electricity(anchor_zip_fl, time = "2026-07"), "looks like a ZIP code", fixed = TRUE)
   expect_error(electricity_price(anchor_zip_fl, year = 2024), "looks like a ZIP code", fixed = TRUE)
@@ -113,7 +106,6 @@ test_that("state input itself is validated (scalar, known, not NA)", {
   expect_error(electricity_price(NA_character_, year = 2024), "NA", fixed = TRUE)
   expect_error(electricity_price("", year = 2024), "empty", fixed = TRUE)
   expect_error(electricity_price("ZZ", year = 2024), "Unknown state", fixed = TRUE)
-  ## 全名与小写都被接受，且解析到同一个州
   a <- electricity_price("florida", year = 2024)
   b <- electricity_price("FL", year = 2024)
   expect_identical(a, b)

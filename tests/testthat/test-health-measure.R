@@ -1,5 +1,3 @@
-# Offline tests use a saved copy of the CDC PLACES response for ZIP 32601
-# (tests/testthat/fixtures/places_32601.csv, downloaded 2026-10-16).
 
 fake_fetch <- function(zip5) {
   utils::read.csv(test_path("fixtures", "places_32601.csv"), colClasses = "character")
@@ -13,7 +11,6 @@ test_that("returns only BRFSS 2023 measures with provenance", {
   expect_false(any(c("SLEEP", "DENTAL", "COLON_SCREEN", "MAMMOUSE", "TEETHLOST") %in% r$measure_id))
   expect_equal(unique(r$level), "zcta")
   expect_provenance_cols(r)
-  # PLACES 2025 is a published cross-section, so nothing is provisional
   expect_false(any(r$provisional))
 })
 

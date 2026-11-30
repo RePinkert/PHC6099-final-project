@@ -1,6 +1,3 @@
-# test-price-features.R —— 面向用户的 price_features() / lag_matrix()（2026-11-17 解冻）
-# 钉住：①窗口语义（默认 12 个月 / 单月 / 区间）②单位与列名是"普通用户"能读懂的
-# ③窗口不足一律 NA（不悄悄缩短）④与包内价格面板逐位一致 ⑤坏输入指名拒绝。
 
 test_that("price_features defaults to the last 12 months of the shipped panel", {
   r <- price_features(anchor_state_fl)
@@ -28,15 +25,12 @@ test_that("price_features matches the panel it is derived from (FL anchors)", {
 
 test_that("price_features columns are plain-language, and the interval stays where it belongs", {
   r <- price_features(anchor_state_fl)
-  ## 用户能读懂的列名（没有 z-score / min-max / mask / age 这类研究口径字符串）
   expect_true(all(c("price", "avg_3m", "avg_6m", "avg_12m", "change_1m", "change_1m_pct",
                     "change_12m", "change_12m_pct", "trend_12m", "annual_price",
                     "price_vs_annual_pct", "provisional", "imputed") %in% names(r)))
   expect_false(any(c("price_mm", "mom_z", "rel12_z", "lrel12_z", "sin12", "cos12",
                      "ann_mm", "ann_rel_z", "ann_mask", "ann_age", "c1_z") %in% names(r)))
-  ## 区间不在这张表里（它在 expected_life_loss()/my_electricity() 的 price_lo/price_hi）
   expect_false(any(c("price_lo", "price_hi", "price_interval_basis") %in% names(r)))
-  ## 列集合固定：读取方不会因为列漂移而崩
   expect_equal(nrow(r), 12L)
   expect_match(r$confidence_tier[1], "^B:")
 })
@@ -55,10 +49,8 @@ test_that("price_features marks provisional months row by row and keeps the annu
   r <- price_features(anchor_state_fl, from = "2025-06", to = "2026-07")
   expect_true(any(r$provisional))
   expect_false(any(r$provisional[r$period <= "2025-12"]))
-  ## EIA-861 2026 年价尚未发布 -> NA（不拿 2025 顶替）
   expect_true(all(is.na(r$annual_price[r$period >= "2026-01"])))
   expect_true(all(is.na(r$price_vs_annual_pct[r$period >= "2026-01"])))
-  ## 2025 及以前有州年价，且与该州年价表一致
   A <- lifewatt:::.state_annual_prices()
   y <- 2025
   expect_equal(r$annual_price[r$period == "2025-07"], unname(A["FL", as.character(y)]))
@@ -78,7 +70,7 @@ test_that("price_features refuses inputs it cannot answer", {
 test_that("lag_matrix lays the previous months side by side with plain column names", {
   r <- lag_matrix(anchor_state_fl)
   expect_s3_class(r, "data.frame")
-  expect_equal(nrow(r), 13L)                       # 12 个滞后都填满所需的月份数
+  expect_equal(nrow(r), 13L)
   expect_equal(names(r)[1:3], c("state", "period", "price_now"))
   expect_true(all(c("price_1m_ago", "price_6m_ago", "price_12m_ago") %in% names(r)))
   expect_false(any(grepl("^lag[0-9]$", names(r))))

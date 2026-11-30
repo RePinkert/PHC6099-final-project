@@ -1,4 +1,3 @@
-# test-my-electricity.R —— my_electricity()：能源侧包装（W0 起收州）
 
 test_that("my_electricity mirrors the shared machinery (bill descriptive)", {
   r <- my_electricity(anchor_state_fl, bill = 180, time = "2026-12")
@@ -17,7 +16,7 @@ test_that("my_electricity observed regime keeps provenance (no bill)", {
   expect_equal(r$price, 15.03)
   expect_equal(r$evidence_regime, "none")
   expect_equal(r$source, "EIA retail-sales monthly (B1; inst/extdata cache)")
-  expect_false(grepl("LE|life", r$notes))  # energy-side only, no LE leakage
+  expect_false(grepl("LE|life", r$notes))
   expect_true(is.na(r$degraded_from))
 })
 

@@ -1,38 +1,3 @@
-# model_traning/loss_attrib.R —— 预测损失归因（先量后改）
-#
-# **W0 之后不可原样重跑（2026-11）**：本脚本读 `inst/extdata/zip_utility_share_slim.csv.gz`
-# 来量化 L8（权重规则）与 L1（ZIP 内混合）。W0 删掉了那个资产与整个 ZIP→utility 混合层
-# （见 docs/confidence-plan.md 的 D1），所以：
-#   * 已入库的 loss_attrib.csv / candidates/loss_variant_zip.csv 是**历史记录**，保留；
-#   * 重跑会在 L1/L8 段失败，这是预期的：那两层已不存在；
-#   * 若要重算 L2/L3/L6/L7，把 L1/L8 两段注释掉即可。
-#
-# 目的：把"最终输出的精度损失"按层拆开，量化每一层吃掉多少，
-#       决定哪些层值得重构（减层 / 复用数据结构 / 去共线）。
-#
-# 与上一轮 confidence 协议的区别：这里不建新的不确定性代数，
-# 而是用已随包数据 + 两个 vintage，把每层的**实际**误差测出来。
-#
-# 层的定义（与 docs/data-dag.html 的节点对应）：
-#   L1  空间替换      ZIP 拿到州价（R/price-at.R:36-39）
-#   L2  两面口径差    月度面（EIA-861M 收入/销售之比）vs 年度面（EIA-861 客户加权单价均值）
-#   L3  三套州年价    eia861_state_annual（申报，客户加权）/ A1 聚合 / 月度面重建
-#   L6  回改          两个 vintage 之间的修订
-#   L7  合成层        e0 = 锚 + Δe1（多走一层）
-#   L8  权重规则      pop_share（最小面积裁决）vs pop_share_equal（等分）
-#   L4/L5 模型与区间  取自随包 fit 的台账与 conf_ledger.csv
-#
-# 输入：
-#   inst/extdata/*.csv.gz            随包冻结物（只读）
-#   model_traning/candidates/truth_eia861m_monthly.csv   EIA-861M 工作簿（2026-10-23 版）
-#   data-raw/eia_json/*.json          EIA API v2（2026-10-15 抓的第二 vintage）
-#
-# 输出：
-#   model_traning/loss_attrib.csv          汇总（入库）
-#   model_traning/candidates/loss_spatial.csv    逐 ZIP-年明细（不入库）
-#   model_traning/candidates/loss_revision.csv   逐州-月回改明细（不入库）
-#
-# 用法：Rscript model_traning/loss_attrib.R
 
 suppressPackageStartupMessages({
   stopifnot(requireNamespace("jsonlite", quietly = TRUE))
@@ -57,7 +22,6 @@ add_attrib <- function(layer, metric, variant, n, value, unit, source, note = ""
 }
 q_of <- function(x, p) unname(stats::quantile(x, p, na.rm = TRUE))
 
-## ---------------------------------------------------------------- 读数据
 slim <- utils::read.csv("inst/extdata/eia861_annual_slim.csv.gz",
                          colClasses = c(eiaid = "character"))
 opn <- unique(utils::read.csv("inst/extdata/openei_zip2state_slim.csv.gz",
@@ -71,26 +35,22 @@ truth <- utils::read.csv(file.path(CAND, "truth_eia861m_monthly.csv"))
 years <- sort(unique(slim$year))
 cat("A1 years:", paste(years, collapse = "/"), "\n")
 
-## 月度面重建的州年价（口径：100 * sum(rev) / sum(sal)）
 truth$year <- substr(truth$period, 1, 4)
 mp <- aggregate(cbind(rev, sal) ~ state + year, truth, sum)
 mp$price_monthly_plane <- 100 * mp$rev / mp$sal
 names(mp)[names(mp) == "year"] <- "year"
 
-## ---------------------------------------------------------------- L1 / L8：空间替换与权重规则
-## 与 .zip_annual_price() 同口径的向量化实现（随后对样本做一致性断言）
 zip_price_all <- list()
 for (y in years) {
   s <- slim[slim$year == y & slim$eiaid != "99999", c("eiaid", "state", "price", "cus")]
   s$price[s$price <= 0] <- NA
   j <- merge(opn, s, by = c("eiaid", "state"), all.x = TRUE, sort = FALSE)
   j <- j[is.finite(j$price), ]
-  j$zip_state <- ave(j$state, j$zip, FUN = function(z) z[1])  # 随包的州选择规则：取第一条
+  j$zip_state <- ave(j$state, j$zip, FUN = function(z) z[1])
   sh <- merge(j[, c("zip", "eiaid", "zip_state", "price", "cus")],
               shr[, c("zip", "eiaid", "pop_share", "pop_share_equal", "assigned_frac", "overlap_frac")],
               by = c("zip", "eiaid"), all.x = TRUE, sort = FALSE)
 
-  ## 三套权重口径（逐 ZIP 归一）
   grp_sum <- function(v, g) {
     r <- rowsum(v, g)
     out <- r[, 1]
@@ -110,11 +70,8 @@ for (y in years) {
     out[!is.finite(out)] <- NA_real_
     out
   }
-  ## 口径 1：人口份额（随包主口径）
   sh$w_pop <- norm_w(sh$pop_share)
-  ## 口径 2：人口份额的等分对照（同一张表已备好）
   sh$w_equal <- norm_w(sh$pop_share_equal)
-  ## 口径 3：全州客户数（随包的回退口径）
   w3 <- sh$cus
   w3[!is.finite(w3) | w3 <= 0] <- NA
   w3[is.na(w3)] <- 1
@@ -125,14 +82,12 @@ for (y in years) {
   sh$price_cus <- w_mean(sh$w_cus)
   n_p <- table(sh$zip)
   sh$n_priced_utility <- as.integer(n_p[sh$zip])
-  ## 随包口径：单 utility ZIP 不查份额表（份额表只覆盖多 utility ZIP），走客户数回退
   pop_tot <- grp_sum(sh$pop_share, sh$zip)[sh$zip]
   sh$use_pop <- sh$n_priced_utility > 1L & is.finite(pop_tot) & pop_tot > 0
   sh$price_main <- ifelse(sh$use_pop, sh$price_pop, sh$price_cus)
   zip_price_all[[as.character(y)]] <- sh
 }
 
-## 一致性断言：向量化口径必须与随包 .zip_annual_price() 逐位相同
 set.seed(20261103L)
 zips_all <- unique(opn$zip)
 sample_zip <- sample(zips_all, 200L)
@@ -155,7 +110,6 @@ cat("   f1 class:", class(f1), " length:", length(f1), " n_NA:", sum(is.na(f1)),
     " passes:", isTRUE(max(f1, na.rm = TRUE) < 1e-9), "\n")
 stopifnot(isTRUE(max(f1, na.rm = TRUE) < 1e-9))
 
-## 逐 ZIP-年：ZIP 自有年价 vs 州价（随包月度/预测路径给的就是州价）
 sp <- do.call(rbind, lapply(years, function(y) {
   sh <- zip_price_all[[as.character(y)]]
   z <- sh[!duplicated(sh$zip), c("zip", "zip_state", "price_main", "price_pop", "price_equal",
@@ -196,7 +150,6 @@ for (y in years) {
                      max(abs(s$rule_pop_vs_cus), na.rm = TRUE)))
 }
 
-## L1b：ZIP 自有年价的年际变动 vs 州年价的年际变动（"相对路径可传递"这个假设的代价）
 for (y in years[-1]) {
   a <- sp[sp$year == y - 1, c("zip", "price_pop", "price_state_filed", "price_state_monthly_plane")]
   b <- sp[sp$year == y, c("zip", "price_pop", "price_state_filed", "price_state_monthly_plane")]
@@ -216,7 +169,6 @@ for (y in years[-1]) {
                      max(abs(d_zip[ok] - d_mp[ok]), na.rm = TRUE)))
 }
 
-## ---------------------------------------------------------------- L2 / L3：两面口径差与三套州年价
 m2 <- merge(mp[, c("state", "year", "price_monthly_plane")],
             sann[, c("state", "year", "price", "customers")],
             by = c("state", "year"), all.x = TRUE, sort = FALSE)
@@ -229,12 +181,11 @@ for (y in years) {
              q_of(s$rel, 0.5), "rel", "EIA-861M rev/sal vs eia861_state_annual",
              sprintf("p90=%.4f max=%.4f", q_of(s$rel, 0.9), max(abs(s$rel))))
 }
-## A1 自行聚合的州年价（客户加权）与随包 eia861_state_annual 是否同源一致
 for (y in years) {
   s <- slim[slim$year == y & slim$eiaid != "99999" & slim$cus > 0 & is.finite(slim$price) &
               slim$price > 0, ]
   agg <- stats::aggregate(cbind(price, cus) ~ state, s, sum)
-  agg$price_cus_weighted <- 100 * sum(s$price * s$cus) / sum(s$cus)  # 占位，下面按州重算
+  agg$price_cus_weighted <- 100 * sum(s$price * s$cus) / sum(s$cus)
   out <- vapply(split(s, s$state), function(g) {
     w <- g$cus / sum(g$cus); sum(w * g$price)
   }, numeric(1))
@@ -249,7 +200,6 @@ for (y in years) {
              sprintf("p90=%.4f max=%.4f", q_of(mm$rel, 0.9), max(abs(mm$rel))))
 }
 
-## ---------------------------------------------------------------- L6：回改（两个 vintage）
 jfiles <- list.files("data-raw/eia_json", pattern = "\\.json$", full.names = TRUE)
 if (length(jfiles) > 0L) {
   rows <- lapply(jfiles, function(f) {
@@ -279,7 +229,6 @@ if (length(jfiles) > 0L) {
              "cents/kWh", "eia_json vs EIA-861M", sprintf("frac_changed=%.4f", mean(rv$abs_diff > 1e-9)))
 }
 
-## ---------------------------------------------------------------- L4 / L5：模型与区间（取自随包台账）
 fit <- readRDS("inst/extdata/price_lstm_fit.rds")
 bl <- fit$baselines
 for (i in seq_len(nrow(bl))) {
@@ -304,7 +253,6 @@ if (file.exists(file.path(OUT, "conf_ledger.csv"))) {
   }
 }
 
-## ---------------------------------------------------------------- 颗粒度损失 vs 预测不确定度
 ws <- do.call(rbind, lapply(years, function(y) {
   st <- unique(sann$state)
   out <- vapply(st, function(s) {
@@ -328,7 +276,6 @@ for (y in years) {
              sprintf("p90=%.2f frac_gt_1=%.3f", q_of(ratio[ok], 0.9), mean(ratio[ok] > 1)))
 }
 
-## ---------------------------------------------------------------- 落盘
 A <- do.call(rbind, attrib)
 A <- A[order(A$layer, A$metric, A$variant), ]
 utils::write.csv(A, file.path(OUT, "loss_attrib.csv"), row.names = FALSE)

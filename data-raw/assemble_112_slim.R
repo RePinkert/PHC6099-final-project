@@ -1,11 +1,3 @@
-# assemble_112_slim.R —— C1 (Form EIA-112) 机制列的一次性组装脚本（exp#39）
-# 来源：https://www.eia.gov/analysis/requests/residential/utility/
-#       xls/112 electric utility level data 2024.xlsx（2026-04-14 发布，2024 全年逐月）
-# 口径：每州取 EIA 官方 "State Total" 行（= utility 报告值 + State Adjustment，见 About sheet）；
-#       4 个指标 sheet：Final notices / Disconnections / Reconnections / Number of customers。
-# 产物：inst/extdata/eia112_state_month_slim.csv.gz（51 州 x 12 月 = 612 行，含 per-1k 率）
-# 再分发许可：美国政府公作（与 EIA-861/B1 同），风险登记 #5 关闭。
-# 运行期包代码只读 inst/extdata；本脚本仅在数据缺失/刷新时人工运行。
 
 src <- "data-raw/eia112/112_electric_utility_2024.xlsx"
 if (!file.exists(src)) {

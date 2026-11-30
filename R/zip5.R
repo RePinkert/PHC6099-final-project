@@ -1,12 +1,3 @@
-# zip5.R —— ZIP 归一化（只服务 health_measure()）
-#
-# 2026-11-17 决定：面向用户的 zip_to_state() 删除——受访者知道自己的州，而价格/寿命层
-# 本来就是州级的（任何 ZIP 都只会拿到同一个州级数字），所以 ZIP→州 映射没有用户价值。
-# 随之退场：A2 OpenEI 映射（inst/extdata/openei_zip2state_slim.csv.gz，232 KB）与
-# data-raw/assemble_openei_slim.R。包内不再保留任何 ZIP→州 的映射。
-#
-# 本文件只剩一件事：把用户写的 ZIP 归一化成 5 位数字，供 CDC PLACES 按 ZCTA 查询。
-# 归一化规则不变：前导零必须显式写出、ZIP+4 截断、歧义形状拒绝、不静默改写。
 
 .zip5 <- function(zip) {
   if (is.null(zip) || is.list(zip) || length(zip) != 1L) {

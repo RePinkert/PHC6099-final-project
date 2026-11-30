@@ -1,15 +1,3 @@
-# Dev-only reference implementation of the phase-B triplet predictor.
-#
-# Contract this file pins (tests/testthat/test-price-model.R):
-#   .triplet_predict() must regress 1:1 against this function -- same point
-#   estimate, same .sd -- within 1e-10, on the six-state / four-horizon probe.
-#
-# Provenance: extracted verbatim from the phase-B research harness (`train.R`,
-# version 15 = exp#24 triple-mean: mean{lag12 + 12-month drift, v0 + b*h,
-# HoltWinters(additive seasonal)}; interval = drift-origin simulation,
-# horizon-binned, pooled across states, q85 with the n < 40 fallback).
-# The research tree is not part of this repository; this frozen copy is the
-# only one the suite needs, so the anchor survives the tree being moved out.
 predict_fn <- function(model, test) {
   params <- model$params
   hist <- model$train
@@ -26,7 +14,6 @@ predict_fn <- function(model, test) {
   tnow <- as.numeric(as.Date(paste0(out$period, "-01")))
   basev <- base[paste(out$state, prev12)]
   drift_pred <- basev + pb[out$state] * (tnow - tlag)
-  ## exp#24: 三体均值 {lag12+漂移, 末端水平+漂移, HW}
   h_num <- (tnow - pt[out$state]) / 30.44
   last_anchor <- pv[out$state] + pb[out$state] * (tnow - pt[out$state])
   hw_pred <- sapply(seq_along(out$state), function(i) {
@@ -45,7 +32,6 @@ predict_fn <- function(model, test) {
   if (any(need)) out$price[need] <- pv[out$state[need]] +
     pb[out$state[need]] * (tnow[need] - pt[out$state[need]])
 
-  ## horizon-aware 池化 conformal
   t0_map <- structure(params$t0, names = params$state)
   h_test <- (tnow - t0_map[out$state]) / 30.44
 

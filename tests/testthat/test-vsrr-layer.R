@@ -1,12 +1,9 @@
-# test-vsrr-layer.R —— VSRR（D1b 程序化替代源）数据层契约（exp#41）
-# 来源：NCHS VSRR Quarterly provisional estimates（data.cdc.gov 489q-934x，USGOV_WORKS）。
-# 锚值来自源 CSV 抽验；改 extdata 须同步刷新。
 
 test_that("VSRR state slim: 51 states + US row x 11 quarters x 2 period x 2 rate types", {
   s <- lifewatt:::.vsrr_state_cache()
   expect_equal(nrow(s), 2288L)
   expect_equal(length(unique(s$state)), 52L)
-  expect_true("US" %in% s$state)  # national row = denominator for the synthesis index m
+  expect_true("US" %in% s$state)
   expect_true(all(sort(unique(s$quarter)) ==
                     sprintf("%dQ%d", rep(2023:2025, each = 4), rep(1:4, 3))[1:11]))
   expect_true(all(s$provisional))
@@ -17,7 +14,7 @@ test_that("VSRR state rate anchors (source spot-checks)", {
   fl <- lifewatt:::.vsrr_state_rate("FL", "2023Q1", period_type = "3m", rate_type = "age_adjusted")
   expect_equal(fl$rate_per_100k, 705.9, tolerance = 1e-9)
   nat <- lifewatt:::.vsrr_state_rate("FL", "2023Q1", period_type = "3m", rate_type = "crude")
-  expect_gt(nat$rate_per_100k, fl$rate_per_100k)  # crude > age-adjusted for FL 2023Q1
+  expect_gt(nat$rate_per_100k, fl$rate_per_100k)
   r12 <- lifewatt:::.vsrr_state_rate("WY", "2025Q3", period_type = "12m", rate_type = "age_adjusted")
   expect_true(is.finite(r12$rate_per_100k))
 })

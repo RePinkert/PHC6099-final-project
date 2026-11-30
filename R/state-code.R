@@ -1,14 +1,3 @@
-# state-code.R —— 州代码解析（W0：价格/寿命层只接受州）
-#
-# 为什么需要它：ZIP 级电价来源不存在（见 docs/confidence-plan.md 的 D1），随包价格层
-# 2026-11 起只答州级。收 ZIP 再悄悄降级到州，会让签名承诺一件它做不到的事。
-# 2026-11-17 起 zip_to_state() 也已删除（受访者知道自己的州），所以 ZIP 形状
-# 直接被指名拒绝，错误文本只指路州码与 health_measure()。
-#
-# 这个函数承担三件事：
-#   1) 归一化：'fl' / ' Florida ' / 'Florida' -> 'FL'；
-#   2) 指名拒绝 ZIP 形状——这是最容易被误用的入口；
-#   3) 拒绝 NA / 空 / 多值 / 未知码，错误文本给出可接受的形式。
 
 .state_code <- function(x) {
   if (is.null(x) || is.list(x) || length(x) != 1L) {

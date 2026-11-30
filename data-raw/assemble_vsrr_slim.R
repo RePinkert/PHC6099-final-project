@@ -1,13 +1,3 @@
-# assemble_vsrr_slim.R —— D1b 程序化替代源（exp#41）
-# 来源：NCHS VSRR Quarterly provisional estimates for selected indicators of mortality
-#       data.cdc.gov dataset 489q-934x（Socrata rows.csv，免人工表单；USGOV_WORKS 许可）
-# 覆盖：2023Q1..2025Q3（11 季）；51 州全因死亡率（crude/age-adjusted x 3m/12m 滚动）；
-#       全国全因年龄组率（crude only —— 年龄组列无州级分解，合成所需"州年龄模式=全国"为声明假设）。
-# 产物：
-#   inst/extdata/vsrr_state_quarter_slim.csv.gz   (51 x 11 x 2 x 2 = 2244 行)
-#   inst/extdata/vsrr_national_age_slim.csv.gz    (11 x 2 x 10 = 220 行)
-# vintage：provisional 全行 TRUE（VSRR 会被终值替换；vintage 异质见 candidate-list 风险 #15/#16）。
-# 运行期包代码只读 inst/extdata；本脚本为一次性/刷新步骤。
 
 src_dir <- "data-raw/vsrr"
 src <- file.path(src_dir, "vsrr_quarterly.csv")
@@ -21,7 +11,7 @@ if (!file.exists(src)) {
 
 d <- utils::read.csv(src, stringsAsFactors = FALSE)
 
-quarter_of <- function(x) gsub(" ", "", x)  # "2023 Q1" -> "2023Q1"
+quarter_of <- function(x) gsub(" ", "", x)
 state_abbrev <- function(col) {
   nm <- gsub("\\.", " ", sub("^Rate\\.", "", col))
   if (nm == "District of Columbia") return("DC")
@@ -33,7 +23,6 @@ state_abbrev <- function(col) {
 period_map <- c("3-month period" = "3m", "12 months ending with quarter" = "12m")
 type_map <- c("Crude" = "crude", "Age-adjusted" = "age_adjusted")
 
-## ---- 州级全因序列（+ US 全国行 = m 分母，exp#42）-------------------------
 ac <- d[d$Cause.of.Death == "All causes", ]
 state_cols <- grep("^Rate\\.", names(d), value = TRUE)
 state_cols <- state_cols[!grepl("Age|Sex|Type|^Rate\\.[0-9]", state_cols)]
@@ -55,7 +44,6 @@ for (i in seq_len(nrow(ac))) {
       stringsAsFactors = FALSE
     )
   }
-  ## US 全国行：Overall.Rate = 全国率（合成层 m = state_adj / us_adj 的分母）
   kv <- ac$Overall.Rate[i]
   if (!is.na(kv)) {
     k <- k + 1L
@@ -77,7 +65,6 @@ state_slim$level <- ifelse(state_slim$state == "US", "national", "state")
 state_slim$provisional <- TRUE
 state_slim$coverage_note <- "provisional estimates; replaced by final vintage in later releases"
 
-## ---- 全国年龄组模式（crude only，All causes）----------------------------
 age_map <- c(
   "Rate.Age.1.4" = "1-4", "Rate.Age.5.14" = "5-14", "Rate.Age.15.24" = "15-24",
   "Rate.Age.25.34" = "25-34", "Rate.Age.35.44" = "35-44", "Rate.Age.45.54" = "45-54",

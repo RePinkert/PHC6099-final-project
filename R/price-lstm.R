@@ -1,14 +1,3 @@
-# price-lstm.R —— 预测 regime 的 LSTM 前向（纯 R，无 torch 依赖）
-# 权重/变换：inst/extdata/price_lstm_fit.rds（model_traning 分支训练，冻结产物）
-# 契约（$contract）：点 = 自写 LSTMCell(candidate=relu, hidden=64) 多视界直出 h=1..5；
-#   区间 = 留出校准窗（目标月 2026-02..2026-07）相对残差视界分位数（跨州尺度标准化）；
-#   .sd = price * abs_q85 / qnorm(0.925) 保留下游 bill 证据的高斯标度桥：abs_q85 是 |残差| 的
-#   85% 分位，正态下 P(|e| <= k*sd) = 0.85 给 k = qnorm(0.925) ≈ 1.44（冻结 fit 的 contract
-#   字符串写的是 qnorm(0.95)，那会把 sd 低估约 12.5%；以此处为准）。
-# 特征通道按 fit$chan_names 构造，与训练侧 model_traning/prepare.R 同口径：
-#   price_mm / mom_z / rel12_z / sin12 / cos12 / ann_mm / ann_mask / ann_age
-#   [/ c1_z / c1_mask / c1_age：仅旧拟合；EIA-112 只有 2024 年，向前填充后 age 外推出训练分布，
-#   是 2026-08 接缝跳幅的主因之一，见 model_traning/diagnose_seam.R，重训时删除]。
 
 .price_lstm_fit <- local({
   cached <- NULL
@@ -23,7 +12,6 @@
   }
 })
 
-## 随包价格史整表（含 data_status / imputed）：对外的价格特征与滞后矩阵也读它
 .price_history_frame <- local({
   cached <- NULL
   function() {
@@ -56,10 +44,6 @@
   }
 })
 
-## EIA-861 州年客户加权价：排除 Adjustment；Y 年值从 Y+1 年 10 月起可用
-## 来源由 fit$transforms$ann_source 决定（缺省 = 旧拟合用的 utility 级 slim，2023..2025）：
-##   "eia861_state_annual"：州×年聚合表 2010..2025（data-raw/assemble_861_state_annual.R），
-##   与 slim 同口径（Bundled、Part A、排除 99999、客户加权），2023..2025 数值相同。
 .ann_wide <- function(months, source = "eia861_annual_slim") {
   sts <- dimnames(.price_history_wide())[[1]]
   if (identical(source, "eia861_state_annual")) {
@@ -82,7 +66,6 @@
   .ffill_age(V)
 }
 
-## v3 年度通道：log(Y 年年度值 / 发布时点（Y+1 年 10 月）前 12 个月月度均价)，向前填充 + mask/age
 .ann_rel_wide <- function(months, Ph, source = "eia861_state_annual") {
   if (!identical(source, "eia861_state_annual")) {
     stop("relative annual channel needs the state annual table (ann_source = eia861_state_annual).",
@@ -102,7 +85,6 @@
   .ffill_age(V)
 }
 
-## EIA-112 断供 per-1k（仅 2024）：向前填充；通道语义同训练侧
 .c1_wide <- function(months) {
   c1 <- utils::read.csv(system.file("extdata", "eia112_state_month_slim.csv.gz", package = "lifewatt"),
                         stringsAsFactors = FALSE)
@@ -137,7 +119,6 @@
   list(value = ff, mask = mask, age = age / 60)
 }
 
-## 36 x 11 特征窗（origin = 某月，窗口 = origin 前 36 个月含当月）
 .lstm_feature_window <- function(state, origin) {
   fit <- .price_lstm_fit()
   Ph <- .price_history_wide()
@@ -162,7 +143,6 @@
   }
   src <- fit$transforms$ann_source
   if (is.null(src)) src <- "eia861_annual_slim"
-  ## 旧拟合的 minmax 年度通道（ann_mm）；v3 用相对量 ann_rel_z。两者共用 mask/age（发布时点相同）
   ann <- if ("ann_mm" %in% fit$chan_names) .ann_wide(months, src) else .ann_rel_wide(months, Ph, src)
   ann_mm <- function() {
     ann_rng <- fit$transforms$ann_rng
@@ -180,8 +160,6 @@
     x[idx]
   }
 
-  ## 通道按 fit$chan_names 取：旧拟合 11 通道（含 EIA-112 c1）、v2 8 通道（minmax 水平）、
-  ## v3 7 通道（全部相对量，见 model_traning/prepare.R）
   mon <- as.integer(substr(win_months, 6, 7))
   ch <- list(
     price_mm = function() 2 * (p[idx] - mm$min) / (mm$max - mm$min) - 1,
@@ -215,7 +193,6 @@
 
 .lstm_sigmoid <- function(x) 1 / (1 + exp(-x))
 
-## 纯 R 前向：X [n, 36, n_chan] -> Y_norm [n, 5]（逐状态 minmax 空间）
 .lstm_forward_norm <- function(X) {
   fit <- .price_lstm_fit()
   W <- fit$weights
@@ -238,8 +215,6 @@
   sweep(Hm %*% t(W$w_out), 2, W$b_out, "+")
 }
 
-## 归一空间 -> 美分/kWh。旧拟合：按州 minmax；v3（transforms$target$type = "logratio"）：
-## y = 标准化的 log(P_{t+h}/P_t)，需要起点月 origin 的观测价 P_t。
 .lstm_denorm <- function(y_norm, state, origin = NULL) {
   fit <- .price_lstm_fit()
   tt <- fit$transforms$target
@@ -258,7 +233,6 @@
   (y - 2026L) * 12L + (m - 7L)
 }
 
-## 对齐 .triplet_predict() 签名语义：返回 price / .sd（+ 诚实区间列）
 .lstm_predict <- function(state, period) {
   if (length(state) != length(period)) {
     stop("state and period must be aligned vectors.", call. = FALSE)
@@ -301,8 +275,6 @@
   res
 }
 
-## 区间声明（覆盖纪律：口径 · 边际 vs 联合 · 种子 · 失败率）
-## 数字全部从冻结 fit 的台账里取，不在本文件硬编码第二个真相源。
 .interval_basis <- function() {
   f <- .price_lstm_fit()
   cal <- as.numeric(f$coverage$calib_in_sample)

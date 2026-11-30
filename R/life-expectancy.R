@@ -1,17 +1,8 @@
-# life_expectancy() —— exp#43 双桩收口定案（life_expectancy_trend() 独立成
-# R/life-expectancy-trend.R 按函数分片落地；W0 起收州）。
-# 证据（exp#42）：D1b/D2 敏感度合成 e0 通过 L1 自检（US m=1 -> Δe1=0 -> e0=锚值精确）且
-# 51 州量级合理 -> 按计划实装为**合成估计**（estimate_type 明示，非 NCHS 发布的州级 e0）。
-# §E1 命名冲突由此了结：来源是死亡率（VSRR）+生命表（D2），不是患病率冒充 LE。
-# 全部合成假设以 sensitivity_assumption 声明（见 mortality-synth.R .synth_method_note）。
-# 数据窗口：VSRR 2023Q1..2025Q3（provisional）；D2 锚 2023/2024（2025 回退 2024 + 注记）。
-# W0：VSRR 是州级源，ZIP 只用来选州——所以这里直接收州，`zip` 列与 `degraded_from` 一并消失。
 
 .vsrr_latest_quarter <- function() {
   max(.vsrr_state_cache()$quarter)
 }
 
-## 季度归一化：'2024Q4' / '2024-Q4' / '2024q4' / ' 2024 Q4 ' -> '2024Q4'
 .quarter_key <- function(quarter) {
   if (is.null(quarter) || length(quarter) != 1L || is.na(quarter)) {
     stop("quarter expects exactly one value such as '2024Q4'.", call. = FALSE)

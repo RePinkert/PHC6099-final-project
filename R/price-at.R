@@ -1,9 +1,3 @@
-# Internal price estimator `.price_at(state, time)`（exp#32 实测分支，exp#33 补预测分支；W0 起收州）
-# 口径：returns the state-level residential price at a month.
-# B1 cache units = cents/kWh；provisional = EIA-861M 标 Preliminary（EIA 将回改，输出必须声明）。
-# 时间归一化：YYYY-MM 字符串、YYYY-M、"YYYY/MM"、Date；标量调用（mock 契约）。
-# W0：输入是州，不是 ZIP。`zip`、`utilities`、`weight_note` 三列随之消失，
-#     `degraded_from` 从 "zip" 变为 NA（不再有降级可声明），`n_utility` 改为该州的家数。
 
 .month_key <- function(time, arg = "time") {
   if (length(time) != 1L) stop(sprintf("%s expects exactly one month.", arg), call. = FALSE)
@@ -41,9 +35,7 @@
   spread <- .within_state_spread(state, as.integer(substr(period, 1L, 4L)))
   if (period > cutoff) {
     pr <- .lstm_predict(state, period)
-    ## 区间：随包台账量的是 |r| <= abs_q85 这条带（与 price_sd 同口径）；
-    ## .lstm_predict() 里 r_q05/r_q95 那条带没有随包覆盖台账 -> 不外发，只发这一条。
-    half <- pr$.sd * stats::qnorm(0.925)   # = price * abs_q85[h]
+    half <- pr$.sd * stats::qnorm(0.925)
     return(data.frame(
       state = state,
       period = period,

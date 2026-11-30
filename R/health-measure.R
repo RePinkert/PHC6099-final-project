@@ -1,6 +1,3 @@
-# health_measure(): CDC PLACES ZCTA-level adult health estimates (2025 release).
-# Data are queried from data.cdc.gov at run time (dataset qnzd-25i4); nothing is bundled.
-# Only BRFSS 2023 measures are returned (candidate-list E1: the 5 BRFSS 2022 measures are excluded).
 
 .places_url <- function(zip5) {
   sprintf("https://data.cdc.gov/resource/qnzd-25i4.csv?locationname=%s&$limit=200",
@@ -58,8 +55,6 @@ health_measure <- function(zip, measure = NULL) {
     stop("measure is empty or NA; give one or more PLACES measure IDs such as 'DIABETES', or leave it NULL for all.",
          call. = FALSE)
   }
-  # W0：价格/寿命层收州，这里是唯一仍收 ZIP 的接口（PLACES 按 ZCTA 发布）。
-  # 把州码传进来时指名解释这个不对称，而不是让它掉进"Invalid zip"。
   if (is.character(zip) && length(zip) == 1L && !is.na(zip) &&
       grepl("^[A-Za-z]{2}$", trimws(zip))) {
     stop(sprintf(paste0(

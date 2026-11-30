@@ -1,4 +1,3 @@
-# test-lifewatt.R —— 对外接口面（2026-11-17：zip_to_state() 已删除；health_measure() 是唯一 ZIP 入口）
 
 test_that("public functions are exported", {
   expect_true(is.function(electricity_price))
@@ -42,9 +41,9 @@ test_that("life_expectancy: synthetic e0 with provenance + declared assumptions 
   expect_match(r$estimate_type, "not an NCHS-published subnational life expectancy", fixed = TRUE)
   expect_match(r$sensitivity_assumption, "DECLARED assumption", fixed = TRUE)
   expect_provenance_cols(r)
-  d <- life_expectancy(anchor_state_fl)  # default = latest shipped quarter
+  d <- life_expectancy(anchor_state_fl)
   expect_equal(d$quarter, "2025Q3")
-  expect_match(d$notes, "outside D2 anchor table", fixed = TRUE)  # 2025 falls back to 2024 anchor
+  expect_match(d$notes, "outside D2 anchor table", fixed = TRUE)
 })
 
 test_that("life_expectancy_trend: yoy/qoq on the quarterly synthesis; mom refused honestly", {
@@ -73,7 +72,7 @@ test_that("trend wrappers: yoy uses A1 diffs, mom uses B1 diffs", {
   p24 <- lifewatt:::.state_annual_price(anchor_state_fl, 2024)$price
   expect_equal(ty$change[1], p24 - p23, tolerance = 1e-9)
   expect_true("provisional" %in% names(ty))
-  expect_false(any(ty$provisional))  # A1 年度两侧均为终值
+  expect_false(any(ty$provisional))
   expect_true(all(ty$n_utility > 0L))
   expect_provenance_cols(ty)
   tm <- electricity_price_trend(anchor_state_fl, period = "mom")

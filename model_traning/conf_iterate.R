@@ -1,12 +1,3 @@
-# conf_iterate.R —— 自主迭代（折版）：在四年窗口上比较区间构造与早停准则，选出置信度最好的配置
-#
-# 折（评估年 y）= rolling-origin 模型 + 三段严格分离的月份：
-#   FIT(<=y-3) / ES(y-2) / CAL(y-1) / EVAL(y)
-#   -> 区间参数只由 CAL(y-1) 决定；EVAL(y) 只用来读覆盖。
-# 选择纪律：开发折 2022-2024 用来**选**构造与早停准则；留出折 2025 只在最后读一次。
-#
-# 输出：conf_ledger.csv（逐折/h）、conf_dev_summary.csv（开发折汇总）、
-#       conf_holdout.csv（留出折）、candidates/selected_conf.json
 
 source("R/conf-protocol.R")
 source("R/conf-harness.R")
@@ -37,7 +28,6 @@ origins_for_fold <- function(y) {
   months[lo:hi]
 }
 
-## ---------- 1. 逐折重放 + 逐构造评估 ----------
 ledger <- list(); kk <- 0L
 fold_data <- list()
 for (y in EVAL_YEARS) {
@@ -58,7 +48,6 @@ for (y in EVAL_YEARS) {
       e2 <- conf_apply_iv(pars, ev)
       for (h in sort(unique(e2$h))) {
         s <- e2[e2$h == h, ]
-        ## 失败（预测非有限/越界）按"未覆盖"计入：诚实优先
         fail_rate <- mean(!s$ok)
         good <- s[s$ok, ]
         sc <- if (nrow(good) > 0) mean(abs(good$true - good$last)) + 1e-9 else NA_real_
@@ -82,7 +71,6 @@ for (y in EVAL_YEARS) {
 }
 L <- do.call(rbind, ledger)
 
-## ---------- 2. 开发折汇总（选择只在这里做）----------
 dev <- L[L$eval_year %in% DEV_YEARS, ]
 agg <- aggregate(cbind(coverage, wis, width_rel, fail_rate, J) ~ crit + method, dev, mean)
 agg$cov_err <- agg$coverage - NOMINAL
@@ -94,7 +82,6 @@ cat("\nselected on dev folds:", best$crit, "/", best$method,
     sprintf(" | coverage %.4f (target %.2f) | width_rel %.4f | J %.4f\n",
             best$coverage, NOMINAL, best$width_rel, best$J))
 
-## ---------- 3. 留出折 2025（只读一次）----------
 hold <- L[L$eval_year == HOLD_YEAR, ]
 cat("\n== holdout fold 2025 (never used for selection) ==\n")
 hs <- hold[order(hold$J), ]
@@ -110,12 +97,10 @@ cat(sprintf("shipped-style on 2025: coverage %s | WIS %s | rel width %s\n",
             paste(round(mean(base_hold$wis), 3), collapse = ","),
             paste(round(mean(base_hold$width_rel), 4), collapse = ",")))
 
-## ---------- 4. 四年覆盖画像（选定构造，逐折）----------
 cat("\n== 4-year coverage profile of the selected configuration ==\n")
 prof <- L[L$crit == best$crit & L$method == best$method, ]
 print(aggregate(cbind(coverage, wis, width_rel, bias) ~ eval_year, prof, mean)[, c("eval_year","coverage","wis","width_rel","bias")], digits = 4)
 
-## ---------- 5. 落盘 ----------
 utils::write.csv(L, "model_traning/conf_ledger.csv", row.names = FALSE)
 utils::write.csv(agg, "model_traning/conf_dev_summary.csv", row.names = FALSE)
 utils::write.csv(hold, "model_traning/conf_holdout.csv", row.names = FALSE)

@@ -1,12 +1,6 @@
-# test-conf-protocol.R —— 置信度协议与评分库的硬约束（钉住"不嵌套"这条纪律）
-#
-# 这些测试是本次改造的护栏：任何让"同一批月份既用来估参数又用来量覆盖"的改动都会在这里失败。
-# 运行：Rscript -e 'testthat::test_file("tests/testthat/test-conf-protocol.R")'
 
 library(testthat)
 
-## 协议/区间/重放器都是包内函数（内部，未导出）：在 test_check() 下直接可见。
-## 单独跑本文件时（testthat::test_file）用 lifewatt 的命名空间补上。
 if (!exists("conf_protocol")) {
   ns <- asNamespace("lifewatt")
   for (nm in ls(ns, all.names = TRUE)) {
@@ -37,7 +31,6 @@ test_that("前向链每一折的参考窗口都严格早于其评估窗口", {
     expect_true(f$ref_to < f$eval_from)
     expect_true(f$eval_from <= f$eval_to)
   }
-  ## 折的评估年份必须递增且互不重叠
   ey <- vapply(p$folds, function(f) f$year, integer(1))
   expect_equal(ey, sort(ey))
   expect_equal(anyDuplicated(ey), 0L)
@@ -57,8 +50,8 @@ test_that("conformal 有限样本秩：位置正确、样本不足时返回 NA",
   expect_equal(conf_conformal_rank(100, 0.95), 96L)
   expect_true(is.infinite(conf_conformal_rank(10, 0.95)))
   x <- 1:20
-  expect_equal(conf_finite_quantile(x, 0.95), 20)      # rank = ceil(21*0.95) = 20 -> 第 20 个顺序统计量
-  expect_true(is.na(conf_finite_quantile(1:5, 0.95)))   # n 太小 -> 不给数字
+  expect_equal(conf_finite_quantile(x, 0.95), 20)
+  expect_true(is.na(conf_finite_quantile(1:5, 0.95)))
 })
 
 test_that("Winkler 评分：区间内等于宽度，界外按 2/alpha 罚", {
@@ -71,8 +64,8 @@ test_that("Winkler 评分：区间内等于宽度，界外按 2/alpha 罚", {
 test_that("conformal 区间在可交换样本上覆盖不低于名义值（模拟检验）", {
   set.seed(1)
   n <- 400
-  x <- rnorm(n)                      # 参考集：相对残差
-  y <- rnorm(200)                    # 评价集：相对残差（真值 = 1 + r，pred = 1）
+  x <- rnorm(n)
+  y <- rnorm(200)
   pars <- conf_fit_iv(data.frame(h = 1L, rel = x, true = x, pred = 1,
                                  state = "AL", scale_vol12 = 1),
                       "conformal_asym", nominal = 0.9)
@@ -86,6 +79,5 @@ test_that("随包 v3 权重的重放能复现其分位数（口径一致性）",
   r <- conf_check_parity(".")
   expect_true(r$ok)
   expect_lt(r$drift, 1e-6)
-  ## 随包校准窗的 h=1 只有 2 个目标月（102 个残差）——四年窗口的意义正在于此
   expect_equal(r$rep_iv$n[r$rep_iv$h == 1], 102L)
 })

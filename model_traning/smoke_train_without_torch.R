@@ -1,8 +1,3 @@
-# smoke_train_without_torch.R —— 不装 torch 时检查 train_price_lstm.R 训练之外的全部步骤能跑通
-# 做法：把 train_price_lstm.R 里 torch 训练那一段（lstm_cell 定义 .. model$eval()）换成"随机权重的纯 R LSTM"，
-#   其余代码（数据、目标、三元组、基线、区间、预测、导出）原样执行，fit 写到指定路径而不是 inst/extdata。
-# 产物只用于检查管道（反变换、区间、预测、导出字段），权重是随机的，预测没有意义，绝不能随包发布。
-# 运行：Rscript model_traning/smoke_train_without_torch.R <输出 rds 路径>
 
 out <- commandArgs(TRUE)[1]
 stopifnot(!is.na(out), !grepl("inst/extdata", out, fixed = TRUE))

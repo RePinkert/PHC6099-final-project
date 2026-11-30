@@ -1,7 +1,3 @@
-# VSRR 数据层：随 life_expectancy() 一同落地，由 data-raw/assemble_vsrr_slim.R 一次性组装
-# -> inst/extdata/vsrr_{state_quarter,national_age}_slim.csv.gz（data.cdc.gov 489q-934x）。
-## VSRR（D1b 程序化替代源，exp#41）：州级全因季度死亡率 + 全国年龄组模式（crude only）。
-## vintage：provisional 全行 TRUE；州年龄模式=全国为下游声明假设（源无州×年龄分解）。
 .vsrr_state_cache <- local({
   m <- NULL
   function() {

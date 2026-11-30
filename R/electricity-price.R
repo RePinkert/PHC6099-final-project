@@ -1,7 +1,3 @@
-# electricity_price() —— 州级电价 accessor（实装自 exp#37；W0 起收州，不再收 ZIP）。
-# 年度 = A1 州年价（客户加权，2023/2024/2025）＋该州 utility 范围；
-# mom = B1 州级月频序列（2023-01→2026-07，provisional = EIA 标 Preliminary 的月份）。
-# 本函数只收州码；ZIP 形状被指名拒绝（见 .state_code()）。
 
 .mom_series <- function(state) {
   state <- .state_code(state)
