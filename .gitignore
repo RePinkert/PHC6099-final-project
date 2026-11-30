@@ -7,10 +7,12 @@ data-raw/eia861/
 data-raw/eia112/
 data-raw/vsrr/
 data-raw/openei/
-docs/*.html
-# doc/audit toolchain: local only, never pushed (same rule as docs/)
-audit/
 data-raw/zipshare/
 data-raw/eia861m/
 model_traning/candidates/
-report/*.tar.gz
+autoresearch/run.log
+_attic/
+.secrets/*
+!.secrets/.gitignore
+*.Rcheck/
+*.tar.gz
