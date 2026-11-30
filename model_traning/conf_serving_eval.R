@@ -56,7 +56,7 @@ score_block <- function(tag, cal_rows, ev_rows, f, j_last, cal_last_eff, eval_la
       s <- e2[e2$h == h, ]
       fail_rate <- mean(!s$ok); good <- s[s$ok, ]
       sc <- if (nrow(good) > 0) mean(abs(good$true - good$last)) + 1e-9 else NA_real_
-      cov <- mean(s$ok & s$true >= s$lo & s$hi)
+      cov <- mean(s$ok & s$true >= s$lo & s$true <= s$hi)
       wis <- if (nrow(good) > 0) mean(conf_wis(good$true, good$lo, good$hi, 1 - NOMINAL)) else NA_real_
       width_rel <- if (nrow(good) > 0) mean((good$hi - good$lo) / good$true) else NA_real_
       led[[length(led) + 1L]] <- data.frame(
@@ -74,7 +74,7 @@ score_block <- function(tag, cal_rows, ev_rows, f, j_last, cal_last_eff, eval_la
         stt[[length(stt) + 1L]] <- data.frame(
           fit = tag, method = meth, h = h, group = grp, n = nrow(ss), n_ok = nrow(gg),
           fail_rate = mean(!ss$ok),
-          coverage = mean(ss$ok & ss$true >= ss$lo & ss$hi),
+          coverage = mean(ss$ok & ss$true >= ss$lo & ss$true <= ss$hi),
           mse = if (nrow(gg) > 0) mean((gg$true - gg$pred)^2) else NA_real_,
           mae = if (nrow(gg) > 0) mean(abs(gg$true - gg$pred)) else NA_real_,
           bias = if (nrow(gg) > 0) mean((gg$true - gg$pred) / gg$pred) else NA_real_,
@@ -90,7 +90,7 @@ score_block <- function(tag, cal_rows, ev_rows, f, j_last, cal_last_eff, eval_la
       s <- e2[e2$gap == g, ]; good <- s[s$ok, ]
       dst[[length(dst) + 1L]] <- data.frame(
         fit = tag, method = meth, gap = g, n = nrow(s), fail_rate = mean(!s$ok),
-        coverage = mean(s$ok & s$true >= s$lo & s$hi),
+        coverage = mean(s$ok & s$true >= s$lo & s$true <= s$hi),
         median_rel_err = if (nrow(good)) stats::median((good$true - good$pred) / good$pred) else NA_real_,
         p90_abs_rel_err = if (nrow(good)) unname(stats::quantile(abs((good$true - good$pred) / good$pred), 0.9)) else NA_real_,
         width_rel = if (nrow(good)) mean((good$hi - good$lo) / good$true) else NA_real_,
@@ -164,7 +164,7 @@ if (length(ens_tags) >= 2L) {
   utils::write.csv(ens_ev, "model_traning/candidates/conf_ensemble_rows.csv", row.names = FALSE)
 
   rs <- res$rows
-  rs$cov <- rs$true >= rs$lo & rs$hi
+  rs$cov <- rs$true >= rs$lo & rs$true <= rs$hi
   jc <- aggregate(cov ~ state + origin, rs, function(v) all(v))
   marg <- mean(rs$cov)
   cat(sprintf("\n=== 联合覆盖（集合，shipped 口径）===\n边际覆盖 %.4f | 5 个 horizon 同时落界内 %.4f | 独立预期(Šidák) %.4f | Bonferroni 下界 %.4f\n",
