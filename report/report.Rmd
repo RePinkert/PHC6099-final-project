@@ -1,7 +1,7 @@
 ---
 title: "lifewatt: An R Package for State-Level Electricity Prices and Expected Life-Expectancy Loss"
 author: "Xiaopeng Ren and Jiagen Liu"
-date: "PHC 6099 Final Project · November 29, 2026"
+date: "PHC 6099 Final Project · November 29, 2026 · [GitHub Repository](https://github.com/RePinkert/PHC6099-final-project)"
 output:
   html_document:
     toc: true
