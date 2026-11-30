@@ -13,3 +13,4 @@ audit/
 data-raw/zipshare/
 data-raw/eia861m/
 model_traning/candidates/
+report/*.tar.gz
