@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+RSCRIPT="$(command -v Rscript 2>/dev/null || true)"
+if [ -z "$RSCRIPT" ]; then
+  for cand in "/c/Program Files/R"/*/bin/Rscript.exe "/c/Program Files/R"/*/bin/Rscript; do
+    if [ -x "$cand" ]; then
+      RSCRIPT="$cand"
+      break
+    fi
+  done
+fi
+
+if [ -z "$RSCRIPT" ]; then
+  echo "pre-commit: no Rscript found; the gate cannot run, so the commit is refused" >&2
+  exit 1
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "pre-commit: scripts/check.R"
+"$RSCRIPT" scripts/check.R
+
+echo "pre-commit: scripts/test.R"
+"$RSCRIPT" scripts/test.R
