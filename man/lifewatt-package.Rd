@@ -22,11 +22,12 @@ Exported functions: \code{\link[=electricity_price]{electricity_price()}}, \code
 \code{\link[=health_measure]{health_measure()}}.
 }
 \author{
-\strong{Maintainer}: RePinkert \email{61274955+RePinkert@users.noreply.github.com}
+\strong{Maintainer}: Xiaopeng Ren \email{61274955+RePinkert@users.noreply.github.com}
 
 Authors:
 \itemize{
-  \item RePinkert \email{61274955+RePinkert@users.noreply.github.com}
+  \item Xiaopeng Ren \email{61274955+RePinkert@users.noreply.github.com}
+  \item Jiagen Liu
 }
 
 }

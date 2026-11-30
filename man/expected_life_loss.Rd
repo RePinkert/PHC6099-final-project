@@ -60,9 +60,12 @@ bill as Bayesian evidence and (optionally) a life-expectancy loss estimate.
 Without \code{delta_le} the loss columns are withheld: no sourced US
 price-to-life-expectancy elasticity exists yet (a literature check found
 none). The \code{sensitivity_assumption} column carries the closest sourced
-context: Richardson et al. (BMJ Public Health 2023;1:e000097) estimate that
-an energy-cost shock lowers life expectancy by 0.7 to 1.6 years (population)
-and 1.0 to 2.7 years (most deprived), and Chirakijja et al. (NBER WP 25681,
+context: Richardson et al. (BMJ Public Health 2023;1:e000097) modelled the
+rising cost of living in Scotland, where energy prices played a central
+part, and estimated life-expectancy losses of 0.7 to 1.6 years (population)
+and 1.0 to 2.7 years (most deprived areas). This is a Scottish
+cost-of-living scenario, not a US electricity-price effect. Chirakijja et
+al. (NBER WP 25681,
 2019) give US heating-price winter-mortality direction evidence. In this
 function's sign convention those losses are \code{delta_le = 0.7} to \code{2.7}.
 }

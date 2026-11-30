@@ -166,8 +166,10 @@ The death-rate source is quarterly, so the trend periods are `"yoy"` and
 No sourced US price-to-life-expectancy elasticity exists yet. Without
 `delta_le` the loss columns are therefore left empty. With it, you declare a
 loss yourself (positive = loss, in years) and the package reports it next to
-the price and the national anchor. The closest literature puts an energy-cost
-shock at a loss of 0.7 to 2.7 years.
+the price and the national anchor. For context, Richardson et al. (2023)
+modelled the rising cost of living in Scotland, in which energy prices played a
+central part, and estimated losses of 0.7 to 2.7 years. That is a Scottish
+cost-of-living scenario, not a U.S. electricity-price effect.
 
 ```{r}
 ell <- expected_life_loss("FL", "2026-12", bill = 180, usage = 1200, delta_le = 1)

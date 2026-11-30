@@ -107,9 +107,12 @@
 #' Without `delta_le` the loss columns are withheld: no sourced US
 #' price-to-life-expectancy elasticity exists yet (a literature check found
 #' none). The `sensitivity_assumption` column carries the closest sourced
-#' context: Richardson et al. (BMJ Public Health 2023;1:e000097) estimate that
-#' an energy-cost shock lowers life expectancy by 0.7 to 1.6 years (population)
-#' and 1.0 to 2.7 years (most deprived), and Chirakijja et al. (NBER WP 25681,
+#' context: Richardson et al. (BMJ Public Health 2023;1:e000097) modelled the
+#' rising cost of living in Scotland, where energy prices played a central
+#' part, and estimated life-expectancy losses of 0.7 to 1.6 years (population)
+#' and 1.0 to 2.7 years (most deprived areas). This is a Scottish
+#' cost-of-living scenario, not a US electricity-price effect. Chirakijja et
+#' al. (NBER WP 25681,
 #' 2019) give US heating-price winter-mortality direction evidence. In this
 #' function's sign convention those losses are `delta_le = 0.7` to `2.7`.
 #'
@@ -165,8 +168,8 @@ expected_life_loss <- function(state, time, bill = NULL, usage = NULL,
   }
   if (!is.null(delta_le) && abs(delta_le) > 5) {
     warning(sprintf(paste0(
-      "delta_le = %g years is far outside the literature band (a loss of 0.7 to 2.7 years under an ",
-      "energy-cost shock); check that it is in years, not months or days."), delta_le),
+      "delta_le = %g years is far outside the literature band (a loss of 0.7 to 2.7 years in a ",
+      "cost-of-living scenario); check that it is in years, not months or days."), delta_le),
       call. = FALSE)
   } else if (!is.null(delta_le) && delta_le < 0) {
     warning(sprintf(paste0(
@@ -190,7 +193,7 @@ expected_life_loss <- function(state, time, bill = NULL, usage = NULL,
     assumption <- paste0(
       "delta_le not supplied: LE-loss columns withheld (no sourced elasticity yet; declared contract). ",
       "Literature band (context only, not a price elasticity): a life-expectancy LOSS of 0.7 to 1.6 years (population) / 1.0 to 2.7 years (most deprived), i.e. delta_le = 0.7 to 2.7 in this package's sign convention, ",
-      "under an energy-cost inflation shock (Richardson et al., BMJ Public Health 2023;1:e000097); ",
+      "in a Scottish cost-of-living scenario driven largely by energy prices (Richardson et al., BMJ Public Health 2023;1:e000097); ",
       "US heating-price winter-mortality direction evidence: Chirakijja et al., NBER WP 25681 (2019)"
     )
   } else {
@@ -199,8 +202,8 @@ expected_life_loss <- function(state, time, bill = NULL, usage = NULL,
     assumption <- sprintf(
       paste0(
         "delta_le = %.4f years is a caller-declared sensitivity parameter (not a sourced elasticity); positive = loss, negative = gain. ",
-        "Literature band (context only): a life-expectancy LOSS of 0.7 to 1.6 years (population) / 1.0 to 2.7 years (most deprived), i.e. delta_le = 0.7 to 2.7 in this package's sign convention, under an energy-cost ",
-        "inflation shock (Richardson et al., BMJ Public Health 2023;1:e000097); ",
+        "Literature band (context only): a life-expectancy LOSS of 0.7 to 1.6 years (population) / 1.0 to 2.7 years (most deprived), i.e. delta_le = 0.7 to 2.7 in this package's sign convention, ",
+        "in a Scottish cost-of-living scenario driven largely by energy prices (Richardson et al., BMJ Public Health 2023;1:e000097); ",
         "US heating-price winter-mortality direction evidence: Chirakijja et al., NBER WP 25681 (2019)"
       ),
       delta_le

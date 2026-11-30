@@ -1,8 +1,10 @@
 Package: lifewatt
 Title: Environmental Justice Indicators by US State and ZCTA
 Version: 0.0.0.9000
-Authors@R: 
-    person("RePinkert", , , "61274955+RePinkert@users.noreply.github.com", role = c("aut", "cre"))
+Authors@R: c(
+    person("Xiaopeng", "Ren", , "61274955+RePinkert@users.noreply.github.com", role = c("aut", "cre")),
+    person("Jiagen", "Liu", role = "aut")
+  )
 Description: Provides environmental justice indicators at the granularity each
     source publishes: state-level residential electricity prices (observed
     EIA-861 annual and EIA-861M monthly series, with a validated forecast beyond
