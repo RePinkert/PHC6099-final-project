@@ -94,7 +94,7 @@ pct_cal_drift <- pct(1 - l4$cal[l4$variant == "lstm"] / l4$cal[l4$variant == "dr
 
 Household electricity is a basic living expense, and its price varies widely across the United States. In 2024, average residential electricity prices stood near 11 cents per kWh in the lowest-cost states and exceeded 40 cents per kWh in Hawaii. According to the U.S. Energy Information Administration Residential Energy Consumption Survey ([EIA RECS 2024](https://www.eia.gov/consumption/residential/data/2024/), preliminary estimates), 43.6 million U.S. households (32.9%) experienced some form of energy insecurity. When electricity costs outpace household income, low-income families may cut back on heating or cooling, fall behind on bills, or face utility disconnection. Public health studies have documented the mortality risks tied to these pressures. Richardson et al. (2023, [BMJ Public Health](https://doi.org/10.1136/bmjph-2023-000097)) modelled rising living costs in Scotland, where soaring energy prices were a central driver, and estimated life-expectancy losses of 0.7 to 1.6 years overall and 1.0 to 2.7 years in the most deprived areas. Using U.S. data, Chirakijja et al. (2019, [NBER WP 25681](https://www.nber.org/papers/w25681)) found that higher heating prices increase winter mortality.
 
-`lifewatt` is an R package designed for environmental justice analysis in the United States. It aligns public U.S. electricity price, utility disconnection, mortality, and community health datasets on a common four-year analysis window (2023 to 2026) to examine the relationship between electricity prices and potential life-expectancy loss. The monthly state price history back to 2010 is also shipped, for trend features, forecast training, and long-run context (Figure 2).
+The federal datasets needed to study these questions are public, yet they are scattered across three agencies (EIA, NCHS, and CDC) with incompatible formats, geographic levels (utility, state, and ZCTA), and release schedules. Assembling them manually is error-prone and makes it easy to assign state-level electricity prices to ZIP codes or mix provisional and final vintages without noticing. `lifewatt` is an R package designed for environmental justice analysis in the United States. It aligns public U.S. electricity price, utility disconnection, mortality, and community health datasets on a common four-year analysis window (2023 to 2026) to examine the relationship between electricity prices and potential life-expectancy loss. The monthly state price history back to 2010 is also shipped, for trend features, forecast training, and long-run context (Figure 2).
 
 Connecting electricity prices to life-expectancy loss requires a two-stage construction. First, the package builds a **synthetic price estimate**. Official monthly state prices end in July 2026 and are reported only at the state level, so `lifewatt` fills the August to December 2026 gap with a short-term forecast, allows callers to update the state estimate using their own monthly bill and usage, and attaches 2024 state disconnection rates alongside the price. Second, the package builds **synthetic state life expectancy and life-loss sensitivity outputs**. Because federal agencies do not publish quarterly state life expectancy, `lifewatt` combines state death rates with national life tables to form a synthetic state estimate, then places the price evidence, disconnection context, and national life-expectancy anchor side by side so callers can evaluate declared loss scenarios without inventing an unverified causal elasticity.
 
@@ -109,7 +109,7 @@ This section demonstrates all nine exported functions in sequence using a hypoth
 Once installed, eight of the nine exported functions read frozen local snapshots shipped inside the package and run offline. Only `health_measure()` queries an external web endpoint at call time.
 
 ```{r install-demo, eval = FALSE, class.source = "fold-show"}
-devtools::install_github("RePinkert/PHC6099-final-project", ref = "develop")
+devtools::install_github("RePinkert/PHC6099-final-project")
 library(lifewatt)
 ```
 
@@ -219,7 +219,7 @@ if (is.null(res_h)) {
 
 ## Input Validation and Error Handling
 
-All package error messages and diagnostic notes are written in English for North American users. When a call violates geographic granularity rules or contains implausible units, `lifewatt` stops with an explicit corrective message instead of silently degrading or extrapolating. The four calls below test a ZIP code passed to a state-level price function, a probable unit error (implied price outside 1 to 150 cents per kWh), a date beyond the December 2026 forecast horizon, and usage supplied without a bill.
+All package error messages and diagnostic notes are written in English for U.S. users. When a call violates geographic granularity rules or contains implausible units, `lifewatt` stops with an explicit corrective message instead of silently degrading or extrapolating. The four calls below test a ZIP code passed to a state-level price function, a probable unit error (implied price outside 1 to 150 cents per kWh), a date beyond the December 2026 forecast horizon, and usage supplied without a bill.
 
 ```{r tut-defense, class.source = "fold-show"}
 tryCatch(electricity_price("32601", year = 2024), error = conditionMessage)
@@ -470,6 +470,8 @@ Six limitations bound the current release and define priorities for subsequent v
 4. **Provisional mortality and proportional age scaling.** Synthetic life expectancy assumes national age-mortality shapes apply proportionally to each state, and VSRR rates remain provisional.
 5. **Absence of a U.S. price-to-life-expectancy elasticity.** EIA-112 currently covers only 2024, preventing multi-year within-state mediation analysis from price through disconnection to mortality.
 6. **Online dependency in `health_measure()`.** Live queries to `data.cdc.gov` reduce long-term offline reproducibility until a frozen local snapshot option is added.
+
+Within these boundaries, `lifewatt` gives R users a single reproducible interface to state-level residential electricity prices, short-term forecasts, household bill evidence, 2024 utility disconnections, synthetic state life expectancy, and ZCTA-level adult health prevalence. Across the United States, average residential electricity prices differ nearly four-fold between states while within-state utility spreads remain wide, and cross-state life expectancy correlates positively with price due to confounding rather than any protective effect. By enforcing source-supported geographic levels and pairing local price evidence with caller-declared life-loss scenarios instead of an unverified elasticity, the package keeps environmental justice analyses transparent and reproducible.
 
 # Use of AI Tools
 
