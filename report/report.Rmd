@@ -54,8 +54,6 @@ rd <- function(...) {
 }
 
 loss <- rd("model_traning", "loss_attrib.csv")
-joint <- rd("model_traning", "conf_serving_joint.csv")
-seeds <- rd("model_traning", "conf_serving_seedband.csv")
 serv <- rd("model_traning", "conf_serving_state.csv")
 
 lay <- function(layer, variant) {
@@ -80,36 +78,23 @@ serv$coverage <- suppressWarnings(as.numeric(serv$coverage))
 serv$mse <- suppressWarnings(as.numeric(serv$mse))
 serv <- serv[!is.na(serv$coverage), ]
 fit_sum <- do.call(rbind, lapply(split(serv, serv$fit), function(d) {
-  data.frame(fit = d$fit[1], coverage = mean(d$coverage), mse = mean(d$mse))
+  data.frame(fit = d$fit[1], mse = mean(d$mse))
 }))
 fit_sum <- fit_sum[order(fit_sum$mse), ]
 
-l4 <- loss[loss$layer == "L4", c("variant", "value")]
+l4 <- loss[loss$layer == "L4", c("variant", "value", "note")]
+l4$cal <- vapply(l4$note, fld, numeric(1), key = "mse_cal", USE.NAMES = FALSE)
 pct_gain_last <- pct(1 - l4$value[l4$variant == "lstm"] / l4$value[l4$variant == "last_value"], 0)
 pct_gain_drift <- pct(1 - l4$value[l4$variant == "lstm"] / l4$value[l4$variant == "drift"], 0)
-
-constr <- do.call(rbind, lapply(split(serv, list(serv$h, serv$method)), function(d) {
-  data.frame(h = d$h[1], method = d$method[1], coverage = mean(d$coverage))
-}))
-constr_spread <- do.call(rbind, lapply(split(constr, constr$h), function(d) {
-  data.frame(
-    h = d$h[1], min = min(d$coverage), max = max(d$coverage),
-    spread = max(d$coverage) - min(d$coverage), n = nrow(d)
-  )
-}))
-seed_spread <- do.call(rbind, lapply(split(seeds, seeds$h), function(d) {
-  data.frame(
-    h = d$h[1], min = min(d$coverage), max = max(d$coverage),
-    spread = max(d$coverage) - min(d$coverage), n = nrow(d)
-  )
-}))
+pct_cal_last <- pct(1 - l4$cal[l4$variant == "lstm"] / l4$cal[l4$variant == "last_value"], 0)
+pct_cal_drift <- pct(1 - l4$cal[l4$variant == "lstm"] / l4$cal[l4$variant == "drift"], 0)
 ```
 
 # Background and Analytical Framework
 
-Household electricity is a basic living expense, and its price varies widely across the United States. In 2024, average residential electricity prices stood near 11 cents per kWh in the lowest-cost states and exceeded 40 cents per kWh in Hawaii. According to the U.S. Energy Information Administration Residential Energy Consumption Survey ([EIA RECS 2024](https://www.eia.gov/consumption/residential/data/2024/)), 43.6 million U.S. households (32.9%) experienced some form of energy insecurity. When electricity costs outpace household income, low-income families may cut back on heating or cooling, fall behind on bills, or face utility disconnection. Public health studies have documented the mortality risks tied to these pressures. Richardson et al. (2023, [BMJ Public Health](https://doi.org/10.1136/bmjph-2023-000097)) modelled rising living costs in Scotland, where soaring energy prices were a central driver, and estimated life-expectancy losses of 0.7 to 1.6 years overall and 1.0 to 2.7 years in the most deprived areas. Using U.S. data, Chirakijja et al. (2019, [NBER WP 25681](https://www.nber.org/papers/w25681)) found that higher heating prices increase winter mortality.
+Household electricity is a basic living expense, and its price varies widely across the United States. In 2024, average residential electricity prices stood near 11 cents per kWh in the lowest-cost states and exceeded 40 cents per kWh in Hawaii. According to the U.S. Energy Information Administration Residential Energy Consumption Survey ([EIA RECS 2024](https://www.eia.gov/consumption/residential/data/2024/), preliminary estimates), 43.6 million U.S. households (32.9%) experienced some form of energy insecurity. When electricity costs outpace household income, low-income families may cut back on heating or cooling, fall behind on bills, or face utility disconnection. Public health studies have documented the mortality risks tied to these pressures. Richardson et al. (2023, [BMJ Public Health](https://doi.org/10.1136/bmjph-2023-000097)) modelled rising living costs in Scotland, where soaring energy prices were a central driver, and estimated life-expectancy losses of 0.7 to 1.6 years overall and 1.0 to 2.7 years in the most deprived areas. Using U.S. data, Chirakijja et al. (2019, [NBER WP 25681](https://www.nber.org/papers/w25681)) found that higher heating prices increase winter mortality.
 
-`lifewatt` is an R package designed for environmental justice analysis in North America. It aligns public U.S. electricity price, utility disconnection, mortality, and community health datasets into a common four-year window (2023 to 2026) to examine the relationship between electricity prices and potential life-expectancy loss.
+`lifewatt` is an R package designed for environmental justice analysis in the United States. It aligns public U.S. electricity price, utility disconnection, mortality, and community health datasets on a common four-year analysis window (2023 to 2026) to examine the relationship between electricity prices and potential life-expectancy loss. The monthly state price history back to 2010 is also shipped, for trend features, forecast training, and long-run context (Figure 2).
 
 Connecting electricity prices to life-expectancy loss requires a two-stage construction. First, the package builds a **synthetic price estimate**. Official monthly state prices end in July 2026 and are reported only at the state level, so `lifewatt` fills the August to December 2026 gap with a short-term forecast, allows callers to update the state estimate using their own monthly bill and usage, and attaches 2024 state disconnection rates alongside the price. Second, the package builds **synthetic state life expectancy and life-loss sensitivity outputs**. Because federal agencies do not publish quarterly state life expectancy, `lifewatt` combines state death rates with national life tables to form a synthetic state estimate, then places the price evidence, disconnection context, and national life-expectancy anchor side by side so callers can evaluate declared loss scenarios without inventing an unverified causal elasticity.
 
@@ -144,12 +129,15 @@ The nine exported functions are grouped into three modules.
 
 ## State Electricity Prices and Historical Trends
 
-Start with `electricity_price()` to inspect Florida's 2024 annual residential price. The `price` column gives the customer-weighted state mean in cents per kWh, while `price_min` and `price_max` report the cheapest and dearest utilities in the state.
+Start with `electricity_price()` to inspect Florida's 2024 annual residential price. The `price` column gives the customer-weighted state mean in cents per kWh, while `price_min` and `price_max` report the cheapest and dearest utilities among those with at least 100 residential customers.
 
 ```{r tut-price, class.source = "fold-show"}
 res_p <- electricity_price("FL", year = 2024)
-tab(res_p, c("state", "year", "price", "price_min", "price_max", "n_utility"),
-    caption = "Table 1. Florida 2024 residential price (cents/kWh) and range across 41 utilities.")
+tab(res_p, c("state", "year", "price", "price_min", "price_max", "n_utility", "n_utility_in_range"),
+    caption = sprintf(paste(
+      "Table 1. Florida 2024 residential price (cents/kWh). The mean covers all %d utilities;",
+      "the minimum and maximum cover the %d with at least 100 residential customers."),
+      res_p$n_utility, res_p$n_utility_in_range))
 ```
 
 Call `electricity_price_trend()` to examine annual changes. The output reports both the annual-table change (`pct_of_prior`) and the monthly-average change (`monthly_avg_pct_of_prior`) side by side, since the two definitions can differ in some states (see Section 3.2 and Section 4.3).
@@ -255,6 +243,7 @@ y25 <- yoy[yoy$year == 2025, ]
 
 f12 <- do.call(rbind, lapply(states, my_electricity, time = "2026-12"))
 last_obs <- sapply(states, function(s) price_features(s, period = "2026-07")$price)
+dec_change <- 100 * (f12$price / last_obs[f12$state] - 1)
 
 le <- do.call(rbind, lapply(states, life_expectancy))
 le <- le[order(le$e0_synth), ]
@@ -326,7 +315,7 @@ legend(
 
 ### Figure 4 Cross-State Synthetic Life Expectancy Against Electricity Price
 
-Across states, 2025Q3 synthetic life expectancy correlates positively with 2024 residential electricity price (Spearman $\rho$ = `r round(ct$estimate, 2)`). This reflects strong confounding by income, climate, and healthcare access rather than a protective effect of high electricity prices.
+Across states, 2025Q3 synthetic life expectancy correlates positively with 2024 residential electricity price (Spearman $\rho$ = `r round(ct$estimate, 2)`). This most likely reflects confounding by income, climate, and healthcare access, not a protective effect of high electricity prices.
 
 ```{r fig-le-price, fig.cap = "Figure 4. Cross-state synthetic life expectancy (2025Q3) against 2024 residential electricity price (log scale)."}
 plot(
@@ -355,7 +344,7 @@ tab(
 
 ### Forecast Bias and Household Bill Blending
 
-Across all 51 states, the December 2026 forecast median sits `r round(median(100 * (f12$price / last_obs - 1)), 1)`% below the July 2026 observation. On the calibration window, the model ran 1.7% to 5.2% below observed prices, so this negative shift reflects downward model bias rather than a forecast of falling retail prices.
+Across all 51 states, the median December 2026 forecast is `r round(abs(median(dec_change)), 1)`% `r if (median(dec_change) < 0) "lower" else "higher"` than the July 2026 observation. This gap should not be read as a forecast of falling retail prices. On the calibration window the model ran 1.7% to 5.2% below observed prices across horizons, and 4.7% below at five months ahead, the horizon of a December forecast.
 
 Supplying a household bill narrows uncertainty toward local experience. For Florida in December 2026, a 180 USD bill alone implies about 1,190 kWh of usage; adding 1,200 kWh of usage yields a local rate of 15.0 cents per kWh and reduces the posterior standard deviation from 1.17 to 0.76 (Table 11). Entering the same bill for Hawaii triggers a conflict warning in the `notes` column because the implied local price lies far below Hawaii's state forecast.
 
@@ -375,7 +364,7 @@ my_electricity("HI", bill = 180, usage = 1200, time = "2026-12")$notes
 
 In 2025Q3, synthetic state life expectancy ranged from `r round(min(le$e0_synth), 1)` years (`r le$state[1]`) to `r round(max(le$e0_synth), 1)` years (`r le$state[nrow(le)]`), improving in `r sum(tr_le$e0_change_years > 0)` of 51 states from 2024Q3 to 2025Q3 (median change `r round(median(tr_le$e0_change_years), 2)` years).
 
-Table 12b illustrates why `life_expectancy_trend()` separates `e0_change_years` from `e0_synth_diff_years`. Between 2023Q4 and 2024Q1, Mississippi's death rate rose by 7.5 per 100,000 and its own synthetic life table fell by 0.077 years, yet the plain difference of reported values was +0.419 years solely because the national anchor moved from 78.4 (2023) to 79.0 (2024).
+Table 12b illustrates why `life_expectancy_trend()` separates `e0_change_years` from `e0_synth_diff_years`. Between 2023Q4 and 2024Q1, Mississippi's death rate rose by 7.5 per 100,000 and its own synthetic life table fell by 0.077 years, yet the plain difference of reported values was +0.419 years. The rise comes from the national anchor, which moved from 78.4 (2023) to 79.0 (2024). Without that move the reported value would have fallen by about 0.18 years, because Mississippi also lost ground against the national life table over the quarter.
 
 ```{r tbl-le-summary}
 tab(
@@ -394,7 +383,7 @@ tab(
 
 ### Life-Expectancy Loss Sensitivity Analysis
 
-Figure 4 demonstrates that high-price states such as Hawaii, California, and the Northeast also have higher incomes and stronger healthcare infrastructure, making cross-state correlations unsuitable for estimating causal price-to-mortality effects. Instead, `expected_life_loss()` supports explicit scenario sensitivity analysis.
+The positive association in Figure 4 cannot be read causally. High-price states such as Hawaii, California, and those in the Northeast tend to differ from low-price states in income, climate, and healthcare access, and the figure adjusts for none of these. Cross-state correlations are therefore unsuitable for estimating causal price-to-mortality effects. Instead, `expected_life_loss()` supports explicit scenario sensitivity analysis.
 
 Table 13 evaluates the Florida household (December 2026 posterior price) across three loss scenarios from Richardson et al. (2023): 0.7 years, 1.6 years, and 2.7 years. Relative to the 79.0-year national anchor, these scenarios correspond to 0.89% to 3.42% of life expectancy. Paired with Florida's October 2024 observed disconnection rate of 16.60 per 1,000 customers (Table 6), analysts can view local energy stress and scenario loss magnitudes in a single table.
 
@@ -431,15 +420,15 @@ Recent EIA-861M months and all VSRR mortality rows are provisional and subject t
 
 ## Screening Rules and Excluded Datasets
 
-All candidate sources were screened against a strict four-year observation window (January 2023 to December 2026) evaluated by data observation year rather than web publication date. Three classes of public datasets were excluded.
+Candidate sources were screened against a four-year observation window (January 2023 to December 2026), evaluated by data observation year rather than web publication date. The one deliberate exception is the EIA state price history from 2010 onward: a single, consistently defined series kept for trend features, forecast training, and long-run context, and never pooled into an estimate. Three classes of public datasets were excluded.
 
 First, **multi-year pooled estimates** were excluded without exception. Small-area surveys often combine three or five consecutive years into a single average to reduce sampling variance. For example, the 2023 [ACS 5-year](https://www.census.gov/programs-surveys/acs) release pools 2019 through 2023 responses, and [CHR&R](https://www.countyhealthrankings.org/) pools three years. Pooling mixes pre-2023 observations into the window and smooths out recent price shocks. Because ACS 1-year estimates do not cover ZCTAs, no unpooled ZCTA income series exists in the window, so a self-built ZCTA energy-burden dimension was omitted.
 
-Second, **sources predating 2023** were excluded, including 2022 state life tables ([NCHS NVSR 74-02](https://www.cdc.gov/nchs/data/nvsr/nvsr74/nvsr74-02.pdf)), the [DOE LEAD Tool](https://www.energy.gov/scep/slsc/lead-tool), [USALEEP](https://www.cdc.gov/nchs/nvss/usaleep/usaleep.html), and [IHME](https://www.healthdata.org/) county life-expectancy estimates. Because [CDC PLACES](https://www.cdc.gov/places) release years lag underlying BRFSS surveys by roughly two years, only the 35 BRFSS 2023 measures in the 2025 release are included.
+Second, **sources predating 2023** were excluded, including 2022 state life tables ([NCHS NVSR 74-12](https://stacks.cdc.gov/view/cdc/174620)), the [DOE LEAD Tool](https://www.energy.gov/scep/slsc/lead-tool), [USALEEP](https://www.cdc.gov/nchs/nvss/usaleep/usaleep.html), and [IHME](https://www.healthdata.org/) county life-expectancy estimates. Because [CDC PLACES](https://www.cdc.gov/places) release years lag underlying BRFSS surveys by roughly two years, only the 35 BRFSS 2023 measures in the 2025 release are included.
 
-Third, **candidate sources for ZIP-level electricity prices** failed verification: [OpenEI Look-up by Zip Code](https://data.openei.org/submissions/8563) explicitly notes that its figures are utility averages rather than ZIP averages, [OpenEI USURDB](https://apps.openei.org/USURDB) stores tariff structures requiring assumed consumption profiles rather than realized average prices, and [EIA-826](https://www.eia.gov/electricity/data/eia826/) ceased updates in February 2016.
+Third, **candidate sources for ZIP-level electricity prices** failed verification: [OpenEI Look-up by Zip Code](https://data.openei.org/submissions/8563) explicitly notes that its figures are utility averages rather than ZIP averages, [OpenEI USURDB](https://apps.openei.org/USURDB) stores tariff structures requiring assumed consumption profiles rather than realized average prices, and Form EIA-826, renamed [Form EIA-861M](https://www.eia.gov/electricity/data/eia861m/) in 2017 and used by this package at the state level, reports sales and revenue by utility and state but never by ZIP code.
 
-Replacing a ZIP's own utility annual price with its state annual price introduces substantial error. Across `r format(lay_n("L1", "state=filed_annual;year=2024"), big.mark = ",")` ZIP codes in 2024, the median absolute deviation is `r pct(lay("L1", "state=filed_annual;year=2024"), 2)`%, the 90th percentile reaches `r pct(fld(lay_note("L1", "state=filed_annual;year=2024"), "p90"), 1)`%, and the maximum reaches `r pct(fld(lay_note("L1", "state=filed_annual;year=2024"), "max"), 0)`%. Dividing within-state utility price standard deviation by the forecast interval half-width yields a median ratio of `r round(lay("L10", "year=2024"), 2)`, exceeding 1 in `r pct(fld(lay_note("L10", "year=2024"), "frac_gt_1"), 0)`% of states. This empirical finding underpins the refusal of ZIP codes in the price interface (Section 2.5).
+Replacing a ZIP's own utility annual price with its state annual price is accurate for a typical ZIP code but badly wrong in the tail. Across `r format(lay_n("L1", "state=filed_annual;year=2024"), big.mark = ",")` ZIP codes in 2024, the median absolute deviation is `r pct(lay("L1", "state=filed_annual;year=2024"), 2)`%, yet one ZIP code in ten deviates by more than `r pct(fld(lay_note("L1", "state=filed_annual;year=2024"), "p90"), 1)`%, and the largest deviation is `r pct(fld(lay_note("L1", "state=filed_annual;year=2024"), "max"), 0)`%. Dividing within-state utility price standard deviation by the forecast interval half-width yields a median ratio of `r round(lay("L10", "year=2024"), 2)`, exceeding 1 in `r pct(fld(lay_note("L10", "year=2024"), "frac_gt_1"), 0)`% of states. This empirical finding underpins the refusal of ZIP codes in the price interface (Section 2.5).
 
 ## Core Methods and Negative Validation Results
 
@@ -449,38 +438,23 @@ For state $s$ in year $y$, the annual price is the customer-weighted mean across
 
 $$\bar p_{s,y} = \frac{\sum_u c_u\, p_u}{\sum_u c_u}, \qquad p_u = 100 \times \frac{\text{revenue}_u}{\text{sales}_u}$$
 
-Forecasts for August to December 2026 are generated by a joint 51-state LSTM taking a 36-month window of seven relative channels (excluding absolute price levels so the network does not conflate high-price states with faster price growth). Annual EIA-861 covariates enter only after their actual October release date. Training covers through 2025-06, early-stopping validation covers 2025-07 to 2026-01, and interval calibration covers 2026-02 to 2026-07. On the early-stopping window, LSTM MSE improves on last-value persistence by `r pct_gain_last`% and on drift by `r pct_gain_drift`% (Table 14).
+Forecasts for August to December 2026 are generated by a joint 51-state LSTM taking a 36-month window of seven relative channels (excluding absolute price levels so the network does not conflate high-price states with faster price growth). Annual EIA-861 covariates enter only after their actual October release date. Training covers through 2025-06, early-stopping validation covers 2025-07 to 2026-01, and interval calibration covers 2026-02 to 2026-07. On the early-stopping window, LSTM MSE is `r pct_gain_last`% lower than last-value persistence and `r pct_gain_drift`% lower than drift. That window also decided when training stopped, so these gains are optimistic. The calibration window was not used to fit the weights or to stop training, although it set the interval widths and was used to check the pre-set acceptance criteria. On it, LSTM MSE is `r pct_cal_last`% lower than last-value persistence and `r pct_cal_drift`% lower than drift (Table 14).
 
 ```{r tbl-baselines, echo = FALSE}
-b <- loss[loss$layer == "L4", c("variant", "value")]
-b <- b[order(b$value), ]
+b <- l4[order(l4$cal), c("variant", "value", "cal")]
 knitr::kable(
   b,
-  col.names = c("Model or Baseline", "Early-Stopping MSE"),
-  digits = 3,
-  caption = "Table 14. Early-stopping MSE for the shipped LSTM and three standard baselines."
+  col.names = c("Model or Baseline", "Early-Stopping MSE", "Calibration MSE"),
+  digits = 3, row.names = FALSE,
+  caption = "Table 14. MSE of the shipped LSTM and three standard baselines on the early-stopping window (2025-07 to 2026-01) and the calibration window (2026-02 to 2026-07)."
 )
 ```
 
-Symmetric nominal 85% intervals use the 85th percentile of absolute relative calibration residuals at each horizon. On the serving fold, marginal per-horizon coverage is `r round(joint$marginal, 4)`, whereas joint coverage across all five horizons in a single call is `r round(joint$joint5, 4)`. When both `bill` and `usage` are supplied in a forecast month, the local measurement $p_m = 100 \times \text{bill} / \text{usage}$ is combined with the forecast $(\hat p, \sigma_p)$ by inverse-variance weighting (default $\sigma_m = 1$ cent per kWh):
+Symmetric nominal 85% intervals use the 85th percentile of absolute relative calibration residuals at each horizon. These intervals are marginal: each covers a single horizon, so the chance that all five months of one forecast fall inside their intervals together is lower than 85%. When both `bill` and `usage` are supplied in a forecast month, the local measurement $p_m = 100 \times \text{bill} / \text{usage}$ is combined with the forecast $(\hat p, \sigma_p)$ by inverse-variance weighting (default $\sigma_m = 1$ cent per kWh):
 
 $$\tilde p = \frac{p_m/\sigma_m^2 + \hat p/\sigma_p^2}{1/\sigma_m^2 + 1/\sigma_p^2}, \qquad \tilde\sigma = \left(1/\sigma_m^2 + 1/\sigma_p^2\right)^{-1/2}$$
 
-Serving-fold experiments yielded two negative results that shaped the shipped model. First, replacing filed annual covariates (`filed_mse`, mean MSE `r round(fit_sum$mse[fit_sum$fit == "filed_mse"], 2)`) with workbook revenue-over-sales (`annwbrev`, `r round(fit_sum$mse[fit_sum$fit == "annwbrev"], 2)`) or panel means (`annpanel`, `r round(fit_sum$mse[fit_sum$fit == "annpanel"], 2)`) degraded performance substantially, so filed covariates were kept. Second, coverage spread across six random training seeds (`r paste(round(100 * seed_spread$spread, 1), collapse = " / ")` percentage points across horizons 1 to 5) matched the coverage spread across seven candidate interval constructions (`r paste(round(100 * constr_spread$spread, 1), collapse = " / ")` percentage points, Table 15). Selecting complex interval constructions by validation coverage therefore risks fitting seed noise, so the package retains simple quantile bands.
-
-```{r tbl-spread, echo = FALSE}
-cmp <- data.frame(
-  h = constr_spread$h,
-  construction_spread = constr_spread$spread,
-  seed_spread = seed_spread$spread
-)
-knitr::kable(
-  cmp,
-  col.names = c("Horizon h", "Coverage Spread Across 7 Constructions", "Coverage Spread Across 6 Seeds"),
-  digits = 4,
-  caption = "Table 15. Serving-fold coverage spread across interval constructions vs. random seeds."
-)
-```
+A serving-fold experiment (a backtest that retrains each candidate on data through 2023, calibrates its intervals on the second half of 2024, and scores it on targets from February 2025 to January 2026) yielded a negative result that shaped the shipped model: replacing filed annual covariates (`filed_mse`, mean MSE `r round(fit_sum$mse[fit_sum$fit == "filed_mse"], 2)`) with workbook revenue-over-sales (`annwbrev`, `r round(fit_sum$mse[fit_sum$fit == "annwbrev"], 2)`) or panel means (`annpanel`, `r round(fit_sum$mse[fit_sum$fit == "annpanel"], 2)`) degraded performance substantially, so filed covariates were kept.
 
 ### Synthetic Life Expectancy
 
@@ -522,9 +496,9 @@ In accordance with course policy, we disclose that large language model assistan
 - U.S. Energy Information Administration (EIA). *Residential Energy Consumption Survey (RECS), 2024*. [https://www.eia.gov/consumption/residential/data/2024/](https://www.eia.gov/consumption/residential/data/2024/)
 - OpenEI / NREL. *U.S. Electric Utility Companies and Rates: Look-up by Zip Code (2024)*. [https://data.openei.org/submissions/8563](https://data.openei.org/submissions/8563)
 - OpenEI / DOE. *U.S. Utility Rate Database (USURDB)*. [https://apps.openei.org/USURDB](https://apps.openei.org/USURDB)
-- U.S. Energy Information Administration (EIA). *Form EIA-826 (Archived Monthly Electric Utility Sales and Revenues)*. [https://www.eia.gov/electricity/data/eia826/](https://www.eia.gov/electricity/data/eia826/)
+- U.S. Energy Information Administration (EIA). *Form EIA-826, Monthly Electric Utility Sales and Revenue Report* (renamed Form EIA-861M in 2017). [https://www.eia.gov/electricity/data/eia861m/](https://www.eia.gov/electricity/data/eia861m/)
 - U.S. Census Bureau. *American Community Survey (ACS) 1-Year and 5-Year Estimates*. [https://www.census.gov/programs-surveys/acs](https://www.census.gov/programs-surveys/acs)
 - University of Wisconsin Population Health Institute. *County Health Rankings & Roadmaps (CHR&R)*. [https://www.countyhealthrankings.org/](https://www.countyhealthrankings.org/)
-- National Center for Health Statistics (NCHS). *U.S. State Life Tables, 2022 (NVSR Vol. 74, No. 2)* and *U.S. Small-Area Life Expectancy Estimates Project (USALEEP)*. [https://www.cdc.gov/nchs/data/nvsr/nvsr74/nvsr74-02.pdf](https://www.cdc.gov/nchs/data/nvsr/nvsr74/nvsr74-02.pdf); [https://www.cdc.gov/nchs/nvss/usaleep/usaleep.html](https://www.cdc.gov/nchs/nvss/usaleep/usaleep.html)
+- National Center for Health Statistics (NCHS). *U.S. State Life Tables, 2022 (NVSR Vol. 74, No. 12)* and *U.S. Small-Area Life Expectancy Estimates Project (USALEEP)*. [https://stacks.cdc.gov/view/cdc/174620](https://stacks.cdc.gov/view/cdc/174620); [https://www.cdc.gov/nchs/nvss/usaleep/usaleep.html](https://www.cdc.gov/nchs/nvss/usaleep/usaleep.html)
 - U.S. Department of Energy (DOE). *Low-Income Energy Affordability Data (LEAD) Tool*. [https://www.energy.gov/scep/slsc/lead-tool](https://www.energy.gov/scep/slsc/lead-tool)
 - Institute for Health Metrics and Evaluation (IHME). *United States County-Level Life Expectancy Estimates*. [https://www.healthdata.org/](https://www.healthdata.org/)
